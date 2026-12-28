@@ -227,7 +227,11 @@ final class MainWindowController: NSWindowController {
         locations[target] = here
         showImage()
         selectMemory(target)
-        setStatus("Moved memory \(source) to memory \(target). The radio is unchanged. Save a copy to keep the change.")
+        let text = "Moved memory \(source) to memory \(target). The radio is unchanged. Save a copy to keep the change."
+        setStatus(text)
+        // The focus stays on the table, and VoiceOver does not read a status line that
+        // changes out of focus. An announcement is spoken whatever has focus.
+        announce(text)
     }
 
     /// Asks for an empty memory number, then opens the editor for a new channel there.
@@ -245,6 +249,8 @@ final class MainWindowController: NSWindowController {
         alert.accessoryView = field
         alert.addButton(withTitle: "Next")
         alert.addButton(withTitle: "Cancel")
+        // Put the cursor in the number field when the sheet opens, so the user can type at once.
+        alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             let text = field.stringValue.trimmingCharacters(in: .whitespaces)
@@ -258,6 +264,8 @@ final class MainWindowController: NSWindowController {
             }
             self.presentNewChannel(at: index)
         }
+        // The sheet's window exists now, so make the field first responder explicitly as well.
+        alert.window.makeFirstResponder(field)
     }
 
     /// Opens the editor for a new channel in the empty memory `index`. Saving stores it in
@@ -420,6 +428,14 @@ final class MainWindowController: NSWindowController {
     private func setStatus(_ message: String) {
         statusLabel.stringValue = message
         NSAccessibility.post(element: statusLabel, notification: .valueChanged)
+    }
+
+    /// Has VoiceOver speak `message` at high priority, wherever the focus is.
+    private func announce(_ message: String) {
+        NSAccessibility.post(element: tableView, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 }
 
