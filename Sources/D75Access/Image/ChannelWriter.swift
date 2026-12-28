@@ -6,7 +6,7 @@
 // and leave every other bit as the radio had it. The radio may use those bits for
 // settings we have not mapped yet, so keeping them is the safer choice.
 //
-// Only plain analog memories can be edited for now. Digital, split, weather and call
+// Analog memories, including split ones, can be edited. Digital, weather and call
 // channels have fields the editor does not show yet, so they are refused rather than
 // half-written.
 
@@ -23,8 +23,8 @@ enum ChannelWriter {
         var name: String
         var frequencyHz: UInt32
         var mode: String
-        var duplex: String      // "", "+", or "-"
-        var offsetHz: UInt32
+        var duplex: String      // "", "+", "-", or "split"
+        var offsetHz: UInt32    // the offset, or for split the transmit frequency
         var skip: Bool
         var toneMode: String    // one of toneModes
         var toneHz: Double      // Tone, and Cross (repeater tone); TSQL (squelch tone)
@@ -74,7 +74,7 @@ enum ChannelWriter {
 
     /// The radio's tuning steps in kHz, in the order it stores them. The stored value is the
     /// position in this list. Copied from CHIRP's TUNE_STEPS in thd74.py.
-    static let tuningStepsKHz: [Double] = [5.0, 6.25, 8.33, 9.0, 10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 50.0, 100.0]
+    static let tuningStepsKHz = ChannelParser.tuningStepsKHz
 
     /// True when `hz` is a multiple of the tuning step `stepKHz`, as CHIRP checks it.
     static func stepReaches(_ hz: UInt32, _ stepKHz: Double) -> Bool {
@@ -89,6 +89,88 @@ enum ChannelWriter {
     /// Returns nil when no step reaches it, such as 146.221 MHz, which needs a 1 kHz step.
     static func tuningStepIndex(for hz: UInt32) -> Int? {
         tuningStepsKHz.firstIndex { stepReaches(hz, $0) }
+    }
+
+    /// The split (TX) step, picked as CHIRP's split code does: the first step in CHIRP's
+    /// default order that reaches the frequency, stored as its position in the tuning steps.
+    static func splitStepIndex(for hz: UInt32) -> Int? {
+        let order: [Double] = [5.0, 10.0, 12.5, 6.25, 2.5, 1.0, 0.5, 8.33, 0.25]
+        guard let step = order.first(where: { stepReaches(hz, $0) }) else { return nil }
+        return tuningStepsKHz.firstIndex(of: step)
+    }
+
+    /// CHIRP's band flag, stored in byte 0 of the memory's flags: 0x00 below 150 MHz,
+    /// 0x01 below 400 MHz, and 0x02 above that.
+    static func usedFlag(_ hz: UInt32) -> UInt8 {
+        if hz < 150_000_000 { return 0x00 }
+        return hz < 400_000_000 ? 0x01 : 0x02
+    }
+
+    /// Replaces memory `index` with `edit`, the way CHIRP writes a new memory: the record
+    /// starts from zero bytes, the lockout and group are cleared, and the two bits CHIRP
+    /// always sets to 3 are set. Throws, and changes nothing, if `edit` is refused.
+    static func store(_ edit: Edit, at index: Int, in image: inout [UInt8]) throws {
+        guard index < ChannelParser.regularCount else {
+            throw Failure.notEditable("Only regular memories can be written for now.")
+        }
+        let flags = ChannelParser.flagsOffset(index)
+        let base = ChannelParser.memoryOffset(index)
+        let nameAt = ChannelParser.nameOffset(index)
+        guard nameAt + ChannelParser.nameSize <= image.count, base + ChannelParser.memorySize <= image.count else {
+            throw Failure.invalid("The memory image is too short.")
+        }
+        var candidate = image
+        for i in 0..<ChannelParser.memorySize { candidate[base + i] = 0 }
+        candidate[base + 14] = 0x0C          // unknown bits 3-2 set to 3, as CHIRP does
+        candidate[flags] = 0x00              // marks the memory as used; apply sets the band
+        candidate[flags + 1] = 0x00          // lockout off; apply sets skip from the edit
+        candidate[flags + 2] = 0x00          // group 0
+        candidate.replaceSubrange(nameAt..<(nameAt + ChannelParser.nameSize),
+                                  with: [UInt8](repeating: 0, count: ChannelParser.nameSize))
+        try apply(edit, to: index, in: &candidate)
+        image = candidate
+    }
+
+    /// A starting point for a new memory: simplex FM on 146.520 MHz with no tone. The editor
+    /// shows it, and the user changes what they need before saving.
+    static func blankEdit() -> Edit {
+        Edit(name: "", frequencyHz: 146_520_000, mode: "FM", duplex: "", offsetHz: 0, skip: false,
+             toneMode: "", toneHz: 88.5, dtcsCode: 23, crossMode: "")
+    }
+
+    /// Swaps memories `a` and `b`, with their flags (lockout and group), records and names,
+    /// so a channel moves to its new number and keeps everything it had. Swapping with an
+    /// empty memory moves the channel into that memory. Throws, and changes nothing, if
+    /// either memory is digital: their call-sign data is not mapped, so it would stay behind.
+    static func swap(_ a: Int, _ b: Int, in image: inout [UInt8]) throws {
+        guard a != b, (0..<ChannelParser.regularCount).contains(a), (0..<ChannelParser.regularCount).contains(b) else {
+            throw Failure.notEditable("Only regular memories can be moved.")
+        }
+        for index in [a, b] {
+            let flags = ChannelParser.flagsOffset(index)
+            let base = ChannelParser.memoryOffset(index)
+            guard flags + 4 <= image.count, base + ChannelParser.memorySize <= image.count else {
+                throw Failure.invalid("The memory image is too short.")
+            }
+            if image[flags] != 0xFF {
+                let mode = Int((image[base + 9] >> 4) & 0x07)
+                guard mode < ChannelParser.modes.count, editableModes.contains(ChannelParser.modes[mode]) else {
+                    throw Failure.notEditable("Digital memories can't be moved yet, because their call-sign data is not mapped.")
+                }
+            }
+        }
+        var out = image
+        swapBytes(&out, ChannelParser.flagsOffset(a), ChannelParser.flagsOffset(b), 4)
+        swapBytes(&out, ChannelParser.memoryOffset(a), ChannelParser.memoryOffset(b), ChannelParser.memorySize)
+        swapBytes(&out, ChannelParser.nameOffset(a), ChannelParser.nameOffset(b), ChannelParser.nameSize)
+        image = out
+    }
+
+    /// Swaps `count` bytes starting at `x` with the same number of bytes starting at `y`.
+    private static func swapBytes(_ bytes: inout [UInt8], _ x: Int, _ y: Int, _ count: Int) {
+        for i in 0..<count {
+            bytes.swapAt(x + i, y + i)
+        }
     }
 
     /// Writes `edit` into memory `index` of `image`. Throws, and changes nothing, if the
@@ -113,9 +195,6 @@ enum ChannelWriter {
               editableModes.contains(ChannelParser.modes[currentMode]) else {
             throw Failure.notEditable("Digital memories can't be edited yet.")
         }
-        guard image[base + 10] & 0x04 == 0 else {
-            throw Failure.notEditable("Split memories can't be edited yet.")
-        }
         guard editableModes.contains(edit.mode), let modeIndex = ChannelParser.modes.firstIndex(of: edit.mode) else {
             throw Failure.invalid("Choose an analog mode.")
         }
@@ -136,12 +215,25 @@ enum ChannelWriter {
         } else {
             throw Failure.invalid("Frequency is not on a tuning step the radio supports, such as 5 kHz or 6.25 kHz.")
         }
-        // Offset: kept to 5 kHz steps, which covers every standard repeater split.
-        guard edit.offsetHz % 5_000 == 0, edit.offsetHz <= 100_000_000 else {
-            throw Failure.invalid("Offset must be a multiple of 5 kHz, up to 100 MHz.")
-        }
-        guard let duplexIndex = ChannelParser.duplexLabels.firstIndex(of: edit.duplex) else {
-            throw Failure.invalid("Choose simplex, plus or minus.")
+        // Offset: kept to 5 kHz steps, which covers every standard repeater split. For a
+        // split memory the offset is the transmit frequency, which must sit on a tuning step.
+        let isSplit = edit.duplex == "split"
+        var splitIndex = 0
+        let duplexBits: UInt8
+        if isSplit {
+            guard (100_000...470_000_000).contains(edit.offsetHz), let found = splitStepIndex(for: edit.offsetHz) else {
+                throw Failure.invalid("The split (transmit) frequency must be between 0.1 and 470 MHz, on a tuning step the radio supports.")
+            }
+            splitIndex = found
+            duplexBits = 0
+        } else {
+            guard edit.offsetHz % 5_000 == 0, edit.offsetHz <= 100_000_000 else {
+                throw Failure.invalid("Offset must be a multiple of 5 kHz, up to 100 MHz.")
+            }
+            guard let index = ChannelParser.duplexLabels.firstIndex(of: edit.duplex) else {
+                throw Failure.invalid("Choose simplex, plus, minus or split.")
+            }
+            duplexBits = UInt8(index)
         }
         if edit.duplex.isEmpty && edit.offsetHz != 0 {
             throw Failure.invalid("A simplex memory has no offset. Set the offset to 0, or choose plus or minus.")
@@ -178,14 +270,19 @@ enum ChannelWriter {
         writeLittleEndian32(&out, base, edit.frequencyHz)
         writeLittleEndian32(&out, base + 4, edit.offsetHz)
 
-        // Byte 8: the tuning step in bits 3-0. Bits 7-4 hold the split step, which we keep.
-        out[base + 8] = (out[base + 8] & 0xF0) | UInt8(stepIndex)
+        // The band flag, as CHIRP sets it. A split memory is placed by its transmit frequency.
+        out[flags] = usedFlag(isSplit ? edit.offsetHz : edit.frequencyHz)
 
-        // Byte 9: mode in bits 6-4.
-        out[base + 9] = (out[base + 9] & 0x8F) | UInt8(modeIndex << 4)
+        // Byte 8: the tuning step in bits 3-0, and the split step in bits 7-4. A split memory
+        // sets the split step from its transmit frequency. Otherwise that step is kept.
+        let splitNibble: UInt8 = isSplit ? UInt8(splitIndex) : (out[base + 8] >> 4)
+        out[base + 8] = (splitNibble << 4) | UInt8(stepIndex)
 
-        // Byte 10: tone-mode flags in bits 7-4, split in bit 2 (always clear here),
-        // duplex in bits 1-0. Exactly one tone flag is set, or none.
+        // Byte 9: mode in bits 6-4, and the narrow bit (bit 3), which CHIRP sets for NFM.
+        out[base + 9] = (out[base + 9] & 0x87) | UInt8(modeIndex << 4) | (edit.mode == "NFM" ? 0x08 : 0x00)
+
+        // Byte 10: tone-mode flags in bits 7-4, split in bit 2, duplex in bits 1-0. Bit 3
+        // is not known yet, so it is kept. Exactly one tone flag is set, or none.
         let toneFlag: UInt8
         switch edit.toneMode {
         case "Tone": toneFlag = 0x80
@@ -194,7 +291,7 @@ enum ChannelWriter {
         case "Cross": toneFlag = 0x10
         default: toneFlag = 0x00
         }
-        out[base + 10] = (out[base + 10] & 0x0C) | toneFlag | UInt8(duplexIndex)
+        out[base + 10] = (out[base + 10] & 0x08) | toneFlag | (isSplit ? 0x04 : 0x00) | duplexBits
 
         // Tone fields. Tone and Cross use the repeater tone (byte 11), TSQL the squelch tone
         // (byte 12, bits 5-0), DTCS and Cross the DTCS code (byte 13, bits 6-0).

@@ -75,7 +75,14 @@ extension Probe {
         _ = NSApplication.shared
         let image = [UInt8](data.dropFirst(MCPFile.header.count))
         let controller = MainWindowController()
-        controller.show(channels: ChannelParser.channels(from: image))
+        let locations: [Int: String]
+        do {
+            locations = try LocationStore.load(beside: file)
+        } catch {
+            fputs("Could not read the locations beside \(file): \(error)\n", stderr)
+            return 1
+        }
+        controller.show(channels: ChannelParser.channels(from: image), locations: locations)
         let table = controller.tableView
         let columns = ChannelColumns.all.count
         var problems = 0
@@ -97,7 +104,44 @@ extension Probe {
             problems += 1
             print("headings: \(headingCount) of \(columns)")
         }
+        // Where each heading sits, against the visible width. A heading past the visible
+        // edge is one VoiceOver cannot match to its cells by position.
+        controller.window?.contentView?.layoutSubtreeIfNeeded()
+        controller.fitColumnsToTable()
+        controller.window?.contentView?.layoutSubtreeIfNeeded()
+        let visible = table.enclosingScrollView?.contentView.bounds.width ?? 0
+        print(String(format: "visible width: %.0f, table width: %.0f", visible, table.frame.width))
+        for position in 0..<table.tableColumns.count {
+            let rect = table.headerView?.headerRect(ofColumn: position) ?? .zero
+            print(String(format: "  %@: %.0f to %.0f", table.tableColumns[position].title, rect.minX, rect.maxX))
+        }
         print("rows: \(table.numberOfRows), columns: \(columns), problems: \(problems)")
         return problems == 0 ? 0 : 1
+    }
+
+    /// Stores the channels of a CHIRP-layout CSV into a copy of `image`, and saves the copy as
+    /// `output`. Prints the report. Nothing is written to the radio.
+    static func importFile(image path: String, csv csvPath: String, output: String) -> Int32 {
+        guard let data = FileManager.default.contents(atPath: path), data.count > MCPFile.header.count else {
+            fputs("Could not read \(path)\n", stderr)
+            return 1
+        }
+        guard let csvData = FileManager.default.contents(atPath: csvPath),
+              let csv = String(data: csvData, encoding: .utf8) else {
+            fputs("Could not read \(csvPath) as UTF-8 text\n", stderr)
+            return 1
+        }
+        var image = [UInt8](data.dropFirst(MCPFile.header.count))
+        do {
+            let report = try ChannelImporter.importCSV(csv, into: &image)
+            print(report.text)
+            try MCPFile.save(image: image, to: output)
+            try LocationStore.save(report.locations, beside: output)
+            print("saved \(output)")
+            return 0
+        } catch {
+            fputs("Import failed: \(error)\n", stderr)
+            return 1
+        }
     }
 }

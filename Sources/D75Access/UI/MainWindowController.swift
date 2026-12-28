@@ -16,8 +16,12 @@ final class MainWindowController: NSWindowController {
     // The image the table shows: the radio's image after a download, plus any edits made in
     // this window. Edits stay here until the user saves a copy. The radio is never written.
     private var image: [UInt8]?
+    // Each memory's location (its city), kept beside the image and never sent to the radio.
+    private var locations: [Int: String] = [:]
     private let editButton = NSButton(title: "Edit Channel…", target: nil, action: nil)
     private let saveCopyButton = NSButton(title: "Save a Copy…", target: nil, action: nil)
+    private let importButton = NSButton(title: "Import CSV…", target: nil, action: nil)
+    private let addButton = NSButton(title: "Add Channel…", target: nil, action: nil)
 
     convenience init() {
         let window = NSWindow(
@@ -52,11 +56,17 @@ final class MainWindowController: NSWindowController {
         editButton.target = self
         editButton.action = #selector(editPressed)
         editButton.setAccessibilityHelp("Changes the selected memory in this window. The radio is not changed.")
+        addButton.target = self
+        addButton.action = #selector(addPressed)
+        addButton.setAccessibilityHelp("Adds a channel to an empty memory in this window. The radio is not changed.")
+        importButton.target = self
+        importButton.action = #selector(importPressed)
+        importButton.setAccessibilityHelp("Stores the channels of a CHIRP-layout CSV file in this window. The radio is not changed.")
         saveCopyButton.target = self
         saveCopyButton.action = #selector(saveCopyPressed)
         saveCopyButton.setAccessibilityHelp("Saves the channels, with your edits, to a new file. The radio is not changed.")
 
-        let top = NSStackView(views: [portLabel, portPopUp, downloadButton, editButton, saveCopyButton])
+        let top = NSStackView(views: [portLabel, portPopUp, downloadButton, editButton, addButton, importButton, saveCopyButton])
         top.orientation = .horizontal
         top.spacing = 8
 
@@ -74,7 +84,9 @@ final class MainWindowController: NSWindowController {
         // cell's heading by where the cell is on screen, so a column scrolled out of view
         // can be read under the wrong heading. Text that does not fit is cut short with
         // "...", and VoiceOver still reads the full value.
-        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        // The columns are sized by fitColumnsToTable, not by the table, so the table's own
+        // autofit is turned off. The two would fight over the widths.
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
         tableView.dataSource = self
         tableView.delegate = self
         tableView.usesAlternatingRowBackgroundColors = true
@@ -83,12 +95,19 @@ final class MainWindowController: NSWindowController {
         // Double-clicking a row edits it, as the Edit button does.
         tableView.target = self
         tableView.doubleAction = #selector(editPressed)
+        // Command-Up and Command-Down move the selected memory, as a reorder of the radio's memories.
+        tableView.onMove = { [weak self] in self?.moveSelected(by: $0) }
 
         let scroll = NSScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
+        // The columns must fit the visible part of the scroll view. Refit whenever that
+        // part changes size, which is when the window is resized.
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(tableResized),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
 
         let stack = NSStackView(views: [top, statusLabel, scroll])
         stack.orientation = .vertical
@@ -116,23 +135,147 @@ final class MainWindowController: NSWindowController {
         window.makeFirstResponder(downloadButton)
     }
 
-    /// Shows the given channels in the table. Used by the table check.
-    func show(channels: [ChannelRecord]) {
+    /// Shows the given channels in the table, with their locations. Used by the table check.
+    func show(channels: [ChannelRecord], locations: [Int: String] = [:]) {
         self.channels = channels
+        self.locations = locations
         tableView.reloadData()
     }
 
     /// Shows the working image in the table, and updates the buttons.
+    @objc private func tableResized() {
+        fitColumnsToTable()
+    }
+
+    /// Sizes the columns so the table, with the gaps between columns, fits the visible width.
+    /// VoiceOver matches cells to headings by position, so a column past the edge is read
+    /// under the wrong heading.
+    func fitColumnsToTable() {
+        guard let available = tableView.enclosingScrollView?.contentView.bounds.width, available > 0 else { return }
+        let columns = tableView.tableColumns
+        let total = columns.reduce(0) { $0 + $1.width }
+        guard total > 0 else { return }
+        // The table is wider than its columns by the gap after each one, plus a little at
+        // the edges. Measure that from the table's current width, and keep it at least
+        // the gaps alone.
+        let gaps = tableView.intercellSpacing.width * CGFloat(columns.count)
+        let overhead = max(gaps, tableView.frame.width - total)
+        let forColumns = available - overhead
+        guard forColumns > 0 else { return }
+        let scale = forColumns / total
+        var used: CGFloat = 0
+        for column in columns.dropLast() {
+            column.width = max(column.minWidth, floor(column.width * scale))
+            used += column.width
+        }
+        // The last column takes whatever is left, so the columns meet the edge exactly.
+        if let last = columns.last {
+            last.width = max(last.minWidth, forColumns - used)
+        }
+    }
+
     private func showImage() {
         guard let image else { return }
-        show(channels: ChannelParser.channels(from: image))
+        show(channels: ChannelParser.channels(from: image), locations: locations)
         updateButtons()
     }
 
     /// Edit needs a memory picked and an image loaded. Save a Copy needs an image.
     private func updateButtons() {
         editButton.isEnabled = image != nil && tableView.selectedRow >= 0
+        addButton.isEnabled = image != nil
         saveCopyButton.isEnabled = image != nil
+    }
+
+    /// Selects the row for memory `index`, if the table shows it, and scrolls to it.
+    private func selectMemory(_ index: Int) {
+        guard let row = channels.firstIndex(where: { $0.index == index }) else { return }
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+    }
+
+    /// Moves the selected memory `delta` numbers up (-1) or down (1) by swapping it with the
+    /// memory next to it. The channel keeps its fields, its skip flag, its group and its
+    /// location. Only the working copy changes; the radio is not written.
+    private func moveSelected(by delta: Int) {
+        let row = tableView.selectedRow
+        guard image != nil, row >= 0, row < channels.count else {
+            setStatus("Choose a memory in the table first.")
+            return
+        }
+        let source = channels[row].index
+        guard source < ChannelParser.regularCount else {
+            setStatus("Special channels can't be moved.")
+            return
+        }
+        let target = source + delta
+        guard (0..<ChannelParser.regularCount).contains(target) else {
+            setStatus("Memory \(source) is already at the end of the memories.")
+            return
+        }
+        guard var working = image else { return }
+        do {
+            try ChannelWriter.swap(source, target, in: &working)
+        } catch {
+            setStatus("Memory \(source) was not moved. \(error)")
+            return
+        }
+        image = working
+        // The locations belong to the memories, so they move with the channels.
+        let here = locations[source]
+        locations[source] = locations[target]
+        locations[target] = here
+        showImage()
+        selectMemory(target)
+        setStatus("Moved memory \(source) to memory \(target). The radio is unchanged. Save a copy to keep the change.")
+    }
+
+    /// Asks for an empty memory number, then opens the editor for a new channel there.
+    @objc private func addPressed() {
+        guard let image, let window else {
+            setStatus("Download from the radio first, so there is a memory image to add to.")
+            return
+        }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        field.placeholderString = "0 to 999"
+        field.setAccessibilityLabel("Memory number, 0 to 999")
+        let alert = NSAlert()
+        alert.messageText = "Add a channel"
+        alert.informativeText = "Type the number of an empty memory, from 0 to 999."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Next")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let text = field.stringValue.trimmingCharacters(in: .whitespaces)
+            guard let index = Int(text), (0..<ChannelParser.regularCount).contains(index) else {
+                self.setStatus("\"\(text)\" is not a memory number from 0 to 999.")
+                return
+            }
+            guard image[ChannelParser.flagsOffset(index)] == 0xFF else {
+                self.setStatus("Memory \(index) is already in use. Choose it in the table and use Edit Channel to change it.")
+                return
+            }
+            self.presentNewChannel(at: index)
+        }
+    }
+
+    /// Opens the editor for a new channel in the empty memory `index`. Saving stores it in
+    /// the working copy; the radio is not written.
+    private func presentNewChannel(at index: Int) {
+        guard let window else { return }
+        let editor = ChannelEditor(newMemory: index)
+        editor.onSave = { [weak self] edit in
+            guard let self, var working = self.image else { return }
+            // ChannelWriter throws, and changes nothing, if the values are not ones the radio can store.
+            try ChannelWriter.store(edit, at: index, in: &working)
+            self.image = working
+            self.locations[index] = nil
+            self.showImage()
+            self.selectMemory(index)
+            self.setStatus("Memory \(index) added in this window. The radio is unchanged. Save a copy to keep it.")
+        }
+        editor.present(on: window)
     }
 
     /// Fills the port picker with the radio's serial ports.
@@ -208,10 +351,49 @@ final class MainWindowController: NSWindowController {
             let path = MainWindowController.d75Path(url.path)
             do {
                 try MCPFile.save(image: image, to: path)
-                self.setStatus("Saved a copy to \(path). The radio is unchanged.")
+                try LocationStore.save(self.locations, beside: path)
+                self.setStatus("Saved a copy to \(path), with locations beside it if there are any. The radio is unchanged.")
             } catch {
                 self.setStatus("Could not save the copy: \(error)")
             }
+        }
+    }
+
+    /// Asks for a CHIRP-layout CSV file and stores its channels in the working copy.
+    @objc private func importPressed() {
+        guard image != nil, let window else {
+            setStatus("Download from the radio first, so there is a memory image to import into.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            self.importCSV(at: url)
+        }
+    }
+
+    /// Stores the channels of the file at `url` in the working copy, and writes a report
+    /// beside them in Documents. Nothing is written to the radio.
+    private func importCSV(at url: URL) {
+        guard var working = image else { return }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let report = try ChannelImporter.importCSV(text, into: &working)
+            image = working
+            // Each stored memory takes its new location, or loses the old one if the row has none.
+            for index in report.storedIndexes {
+                locations[index] = report.locations[index]
+            }
+            showImage()
+            let stamp = Int(Date().timeIntervalSince1970)
+            let reportURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("import-report-\(stamp).txt")
+            try report.text.write(to: reportURL, atomically: true, encoding: .utf8)
+            setStatus("Imported \(report.stored) channels from \(url.lastPathComponent), replacing \(report.replaced) memories that were in use. Left out \(report.skipped.count) rows, listed in \(reportURL.path). Locations are kept in this app and are not sent to the radio. The radio is unchanged. Save a copy to keep the import.")
+        } catch {
+            setStatus("Could not import \(url.lastPathComponent): \(error)")
         }
     }
 
@@ -255,7 +437,9 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     // the cell is on screen, so the cell only needs its text and the table needs to fit its columns.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let column = tableColumn, row < channels.count else { return nil }
-        let text = ChannelColumns.text(for: column.identifier.rawValue, channels[row])
+        let channel = channels[row]
+        let text = ChannelColumns.text(for: column.identifier.rawValue, channel,
+                                       location: locations[channel.index])
         let cell = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView
             ?? makeCell(identifier: column.identifier)
         cell.textField?.stringValue = text

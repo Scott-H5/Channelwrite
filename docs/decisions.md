@@ -24,3 +24,33 @@ Choices made for the project and why. Newest first.
 - **Decision:** the Tone column shows cross modes in CHIRP's wording, such as `DTCS->`, not the radio's short display form `D/o`.
 - **Why:** the wording is clearer when read aloud by VoiceOver, and it matches CHIRP, so the two tools can be compared directly.
 - **Effect:** the table won't match the radio's screen word for word for cross modes. The mapping is in `ChannelColumns.toneText`.
+
+## Import from a CHIRP-layout CSV (2026-12-28)
+
+- **Decision:** the importer reads CHIRP's CSV layout, which RepeaterBook's CHIRP export uses. Each analog row is stored in the memory its Location names, and each row goes through the same checks as the editor.
+- **Why:** CHIRP's layout is the common format, and one importer covers both. Rows the radio cannot store are listed with the reason.
+- **Decision:** the radio's name is the callsign only: the text before the first space in the Name column. The city comes from the Comment column and is kept as a location in this app. Locations are not sent to the radio.
+- **Why:** the radio has one name field of 16 characters, and it holds the callsign. It has no field for a location, so locations live in a `<name>.locations.json` file beside the saved `.d75`, keyed by memory number. A location is lost if that file is lost, but the callsign stays on the radio.
+- **Decision:** locations stay with the window and are not cleared by Download. They apply to the memory at that number, so a radio that has changed since the import may show a location on the wrong channel.
+- **Why:** a download should not silently drop work from an import.
+- **Decision:** digital rows (DV, DIG and DR) are left out, and listed.
+- **Why:** their call-sign fields are not handled yet.
+- **Decision:** an imported row replaces the memory at its Location, including any memory already in use. The report says how many were replaced.
+- **Why:** the file's numbers are the radio's memory numbers. A replaced memory is cleared first, as CHIRP writes a new memory, so no old fields are left behind.
+- **Decision:** split memories are edited and imported. The offset field holds the transmit frequency, and the table says "TX" before it.
+- **Why:** CHIRP stores a split this way, and RepeaterBook files include split rows.
+- **Decision:** the writer now sets the narrow bit for NFM and the band byte on every write, as CHIRP does.
+- **Why:** an NFM edit would otherwise differ from CHIRP's bytes.
+- **Check:** all 361 imported analog rows read back in CHIRP with the same name, frequency, offset, duplex, mode, tones, DTCS code and cross mode as the CSV.
+
+
+## Moving, adding and the step column (2026-12-28)
+
+- **Decision:** Command-Up and Command-Down move the selected memory one number, by swapping it with the neighbouring memory. The channel keeps its fields, skip flag, group and location. Swapping with an empty memory moves the channel into it.
+- **Why:** the table's order is the memory order, and the radio loads memories by number, so moving a row is the same as reordering what goes to the radio. A swap never loses data, and moving twice gives back the original image.
+- **Decision:** digital memories can't be moved yet, and the move is refused with a reason.
+- **Why:** their call-sign data is not mapped, so it could stay behind at the old number.
+- **Decision:** Add Channel asks for an empty memory number from 0 to 999, then opens the editor with starting values (simplex FM on 146.520 MHz). Saving stores the channel in the working copy and clears any location left in that memory.
+- **Why:** the table lists only used memories, so the editor needed another way to reach an empty one.
+- **Decision:** the table has a Step column, from the memory's tuning step (for example "5 kHz" or "6.25 kHz"). The step list now lives in ChannelParser.
+- **Why:** CHIRP shows the step, and the CSV carries it. The parser is the one place that reads the record, so the list belongs there.

@@ -19,3 +19,24 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Wanted:** when a memory is set to plus or minus, suggest the usual repeater offset for the operator's region, for example plus or minus 600 kHz on 70 cm in North America, or plus or minus 5 MHz on 2 m. Europe and other regions use different splits.
 - **Why it waits:** it is a convenience, not a radio rule. CHIRP does not check repeater pairs, and nothing in the image says which convention a memory follows.
 - **Notes:** all the standard offsets are multiples of 5 kHz, so they already fit the editor's offset rule. The region choice would be a setting in the app, not in the radio.
+
+## Keyboard shortcuts and menu
+
+- **Wanted:** a menu bar menu with the main actions, and Command shortcuts for them: Command-E to edit the selected memory, Command-S to save a copy, Command-D to download from the radio, and Command-U to upload to the radio once upload exists.
+- **Why it waits:** Edit, Save a Copy and Download are already buttons, so the shortcuts are a convenience. Upload does not exist yet, so its shortcut waits for it.
+- **Notes:** Command-S should save a copy, never overwrite the radio. Command-U needs the upload safety rules in "Edit and upload channels" first.
+
+## Location editing
+
+- **Wanted:** a Location field in the editor, so the city can be changed by hand, as the table shows it now.
+- **Why it waits:** locations are kept in this app only, in the `.locations.json` file. The editor and the table are already in place, so this is a small addition once the core is proven.
+
+## Keyboard navigation in the editor
+
+- **Wanted:** Tab and Shift-Tab move through every field and option in the editor in a clear order, and the popups respond to the keyboard as a VoiceOver user expects.
+- **Why it waits:** the editor works with the mouse and VoiceOver today. Tab order and popup keys need a check with VoiceOver on each control, so they come after the core work.
+
+## Standard editing commands in text fields
+
+- **Wanted:** Command-A to select all, plus Command-C, Command-V, Command-X, Command-Z and the usual arrow and Home/End movement in every text field, including the name, frequency and offset fields and the import and add-memory prompts.
+- **Why it waits:** the Edit menu is not in the app yet. Adding a standard Edit menu, with its key equivalents, is one change that covers every field, so it goes in with the menu bar work (see "Keyboard shortcuts and menu").

@@ -23,7 +23,7 @@ extension Probe {
         var checked = 0
         var changedByNoOp: [Int] = []
         for record in ChannelParser.channels(from: original) where record.index < ChannelParser.regularCount {
-            let editable = ChannelWriter.editableModes.contains(record.mode) && record.duplex != "split"
+            let editable = ChannelWriter.editableModes.contains(record.mode)
             guard editable else { continue }
             var image = original
             do {
@@ -92,6 +92,103 @@ extension Probe {
                 print(unchanged ? "PASS \(what) refused: \(error)" : "FAIL \(what) refused but changed the image")
                 if !unchanged { failures += 1 }
             }
+        }
+
+        // 4. Split memories, and storing a new memory into an empty one.
+        var split = original
+        let splitEdit = ChannelWriter.Edit(name: "SPLIT", frequencyHz: 146_520_000, mode: "FM", duplex: "split",
+                                           offsetHz: 146_640_000, skip: false, toneMode: "", toneHz: 88.5,
+                                           dtcsCode: 23, crossMode: "")
+        do {
+            try ChannelWriter.apply(splitEdit, to: 1, in: &split)
+            let read = ChannelParser.channels(from: split).first { $0.index == 1 }
+            let ok = read?.duplex == "split" && read?.frequencyHz == 146_520_000 && read?.offsetHz == 146_640_000
+                && (split[ChannelParser.memoryOffset(1) + 10] & 0x04) != 0
+            print(ok ? "PASS split memory reads back as typed (TX frequency in the offset)" : "FAIL split read back as \(String(describing: read))")
+            if !ok { failures += 1 }
+        } catch {
+            print("FAIL split edit refused: \(error)")
+            failures += 1
+        }
+
+        if let empty = (0..<ChannelParser.regularCount).first(where: { original[ChannelParser.flagsOffset($0)] == 0xFF }) {
+            var stored = original
+            let storeEdit = ChannelWriter.Edit(name: "STORED", frequencyHz: 145_230_000, mode: "NFM", duplex: "-",
+                                               offsetHz: 600_000, skip: false, toneMode: "Tone", toneHz: 123.0,
+                                               dtcsCode: 23, crossMode: "")
+            do {
+                try ChannelWriter.store(storeEdit, at: empty, in: &stored)
+                let read = ChannelParser.channels(from: stored).first { $0.index == empty }
+                let ok = read?.name == "STORED" && read?.frequencyHz == 145_230_000 && read?.duplex == "-"
+                    && read?.offsetHz == 600_000 && read?.mode == "NFM" && read?.rtoneHz == 123.0
+                    && (stored[ChannelParser.memoryOffset(empty) + 14] & 0x0C) == 0x0C
+                    && (stored[ChannelParser.memoryOffset(empty) + 9] & 0x08) != 0
+                print(ok ? "PASS new memory \(empty) stored and read back" : "FAIL store read back as \(String(describing: read))")
+                if !ok { failures += 1 }
+            } catch {
+                print("FAIL store refused: \(error)")
+                failures += 1
+            }
+            var refused = original
+            let badEdit = ChannelWriter.Edit(name: "BAD", frequencyHz: 146_221_000, mode: "FM", duplex: "",
+                                             offsetHz: 0, skip: false, toneMode: "", toneHz: 88.5,
+                                             dtcsCode: 23, crossMode: "")
+            do {
+                try ChannelWriter.store(badEdit, at: empty, in: &refused)
+                print("FAIL store accepted 146.221 MHz")
+                failures += 1
+            } catch {
+                print(refused == original ? "PASS store refused 146.221 MHz and changed nothing" : "FAIL store changed the image on refusal")
+                if refused != original { failures += 1 }
+            }
+        } else {
+            print("SKIP store test: no empty regular memory in this file")
+        }
+
+        // Moves: a swap moves a channel's flags, record and name to its new number, and a
+        // second swap puts everything back, so the image must match the original byte for byte.
+        func movable(_ index: Int) -> Bool {
+            if original[ChannelParser.flagsOffset(index)] == 0xFF { return true }
+            let mode = Int((original[ChannelParser.memoryOffset(index) + 9] >> 4) & 0x07)
+            return mode < ChannelParser.modes.count && ChannelWriter.editableModes.contains(ChannelParser.modes[mode])
+        }
+        func used(_ index: Int) -> Bool { original[ChannelParser.flagsOffset(index)] != 0xFF }
+        if let s = (0..<(ChannelParser.regularCount - 1)).first(where: { movable($0) && movable($0 + 1) && (used($0) || used($0 + 1)) }) {
+            var moved = original
+            do {
+                try ChannelWriter.swap(s, s + 1, in: &moved)
+                // The channel at s is now at s+1: its flags, record and name came with it.
+                let came = [(ChannelParser.flagsOffset(s), ChannelParser.flagsOffset(s + 1), 4),
+                            (ChannelParser.memoryOffset(s), ChannelParser.memoryOffset(s + 1), ChannelParser.memorySize),
+                            (ChannelParser.nameOffset(s), ChannelParser.nameOffset(s + 1), ChannelParser.nameSize)]
+                    .allSatisfy { from, to, count in
+                        Array(moved[to..<(to + count)]) == Array(original[from..<(from + count)])
+                    }
+                print(came ? "PASS move carries flags, record and name to memory \(s + 1)" : "FAIL move did not carry the channel to memory \(s + 1)")
+                if !came { failures += 1 }
+                try ChannelWriter.swap(s, s + 1, in: &moved)
+                print(moved == original ? "PASS move and move back give the original image" : "FAIL move and move back changed \(changedBytes(original, moved).count) bytes")
+                if moved != original { failures += 1 }
+            } catch {
+                print("FAIL move refused: \(error)")
+                failures += 1
+            }
+        } else {
+            print("SKIP move test: no neighbouring pair of analog or empty memories")
+        }
+        if let digital = (0..<ChannelParser.regularCount).first(where: { used($0) && !movable($0) }) {
+            var refused = original
+            let neighbour = digital == 0 ? 1 : digital - 1
+            do {
+                try ChannelWriter.swap(digital, neighbour, in: &refused)
+                print("FAIL move accepted digital memory \(digital)")
+                failures += 1
+            } catch {
+                print(refused == original ? "PASS move refused digital memory \(digital) and changed nothing" : "FAIL refused move changed the image")
+                if refused != original { failures += 1 }
+            }
+        } else {
+            print("SKIP digital move test: no digital memory in this file")
         }
 
         // Save the sample edit beside the input, for CHIRP to read back.

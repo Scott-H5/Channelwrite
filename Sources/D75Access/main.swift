@@ -4,6 +4,7 @@
 //   --channels <file.d75>           print the used channels, for checking against CHIRP
 //   --table-check <file.d75>        check the channel table without opening a window
 //   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
+//   --import <image> <csv> <new.d75>  store a CHIRP-layout CSV into a copy of an image, and save it
 // With no flags, the app opens its window.
 import AppKit
 
@@ -37,6 +38,13 @@ if let flag = arguments.firstIndex(of: "--edit-check") {
         exit(2)
     }
     exit(Probe.editCheck(file: arguments[flag + 1]))
+}
+if let flag = arguments.firstIndex(of: "--import") {
+    guard flag + 3 < arguments.count else {
+        fputs("Usage: D75Access --import image.d75 channels.csv new-file.d75\n", stderr)
+        exit(2)
+    }
+    exit(Probe.importFile(image: arguments[flag + 1], csv: arguments[flag + 2], output: arguments[flag + 3]))
 }
 if let flag = arguments.firstIndex(of: "--table-check") {
     guard flag + 1 < arguments.count else {

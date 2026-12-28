@@ -20,6 +20,8 @@ final class ChannelEditor: NSObject {
     private let modePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let duplexPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let offsetField = NSTextField()
+    // The offset row's label changes to "TX frequency" for a split memory, so it is kept here.
+    private let offsetRowLabel = NSTextField(labelWithString: "Offset (MHz)")
     private let skipBox = NSButton(checkboxWithTitle: "Skip when scanning", target: nil, action: nil)
     private let toneModePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let tonePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -32,18 +34,27 @@ final class ChannelEditor: NSObject {
     private var keepAlive: ChannelEditor?
 
     // The menus show words; these are the values they stand for, in the same order.
-    private static let duplexTitles = ["simplex", "plus", "minus"]
-    private static let duplexValues = ["", "+", "-"]
+    private static let duplexTitles = ["simplex", "plus", "minus", "split"]
+    private static let duplexValues = ["", "+", "-", "split"]
     private static let toneModeTitles = ["No tone", "Tone", "TSQL", "DTCS", "Cross"]
 
-    init(record: ChannelRecord) {
+    /// The editor for a channel that is already in the memory.
+    convenience init(record: ChannelRecord) {
+        self.init(edit: ChannelWriter.Edit(record), title: "Edit memory \(record.index)")
+    }
+
+    /// The editor for an empty memory, filled with the starting values.
+    convenience init(newMemory index: Int) {
+        self.init(edit: ChannelWriter.blankEdit(), title: "New memory \(index)")
+    }
+
+    private init(edit: ChannelWriter.Edit, title: String) {
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
                          styleMask: [.titled], backing: .buffered, defer: false)
-        sheet.title = "Edit memory \(record.index)"
+        sheet.title = title
         super.init()
 
         // Fill the fields with the channel's current values.
-        let edit = ChannelWriter.Edit(record)
         nameField.stringValue = edit.name
         frequencyField.stringValue = ChannelEditor.megahertz(edit.frequencyHz)
         offsetField.stringValue = ChannelEditor.megahertz(edit.offsetHz)
@@ -87,12 +98,13 @@ final class ChannelEditor: NSObject {
         }
         updateControls()
 
+        offsetRowLabel.setAccessibilityElement(false)
         let grid = NSGridView(views: [
             [label("Name"), nameField],
             [label("Frequency (MHz)"), frequencyField],
             [label("Mode"), modePopUp],
             [label("Duplex"), duplexPopUp],
-            [label("Offset (MHz)"), offsetField],
+            [offsetRowLabel, offsetField],
             [label("Tone mode"), toneModePopUp],
             [label("Tone frequency"), tonePopUp],
             [label("DTCS code"), dtcsPopUp],
@@ -165,6 +177,10 @@ final class ChannelEditor: NSObject {
     @objc private func updateControls() {
         let duplex = ChannelEditor.duplexValues[duplexPopUp.indexOfSelectedItem]
         offsetField.isEnabled = !duplex.isEmpty
+        // A split memory's second frequency is its transmit frequency, not a shift.
+        let isSplit = duplex == "split"
+        offsetRowLabel.stringValue = isSplit ? "TX frequency (MHz)" : "Offset (MHz)"
+        offsetField.setAccessibilityLabel(isSplit ? "Transmit frequency in megahertz, for split" : "Offset in megahertz")
 
         let toneMode = ChannelWriter.toneModes[toneModePopUp.indexOfSelectedItem]
         tonePopUp.isEnabled = ["Tone", "TSQL", "Cross"].contains(toneMode)
@@ -175,7 +191,7 @@ final class ChannelEditor: NSObject {
     /// Reads the fields into an edit. Throws with a plain reason when a number is not one.
     private func typedEdit() throws -> ChannelWriter.Edit {
         let duplex = ChannelEditor.duplexValues[duplexPopUp.indexOfSelectedItem]
-        // A simplex memory has no offset, so its field is ignored.
+        // A simplex memory has no offset, so its field is ignored. A split memory's field is its transmit frequency.
         let offset: UInt32 = duplex.isEmpty ? 0 : try ChannelEditor.hertz(offsetField.stringValue, what: "Offset")
         return ChannelWriter.Edit(
             name: nameField.stringValue.trimmingCharacters(in: .whitespaces),

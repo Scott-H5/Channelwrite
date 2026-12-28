@@ -27,6 +27,7 @@ struct ChannelRecord: Equatable, Sendable, Identifiable {
     let dtcsCode: Int?       // DTCS code (used by "DTCS")
     let crossMode: String    // only for "Cross", for example "Tone->DTCS"
     let skip: Bool           // lockout flag
+    let stepKHz: Double?     // the memory's tuning step, nil if the stored value is out of range
 
     var id: Int { index }
 }
@@ -44,6 +45,10 @@ enum ChannelParser {
     static let modes = ["FM", "DV", "AM", "LSB", "USB", "CW", "NFM", "DR"]
     static let duplexLabels = ["", "+", "-"]
     static let crossModes = ["DTCS->", "Tone->DTCS", "DTCS->Tone", "Tone->Tone"]
+
+    /// The radio's tuning steps in kHz, in the order it stores them. A memory's step byte is
+    /// its position in this list. Copied from CHIRP's TUNE_STEPS in thd74.py.
+    static let tuningStepsKHz: [Double] = [5.0, 6.25, 8.33, 9.0, 10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 50.0, 100.0]
 
     /// CHIRP's TONES table (CTCSS, Hz). A tone byte indexes into this list.
     static let tones: [Double] = [
@@ -166,12 +171,16 @@ enum ChannelParser {
         // (its get_memory sets tmode to "" for WX). We do the same.
         let isWeather = label.hasPrefix("WX")
 
+        // Byte 8: the tuning step is the low four bits, an index into tuningStepsKHz.
+        let stepIndex = Int(image[base + 8] & 0x0F)
+        let step = stepIndex < tuningStepsKHz.count ? tuningStepsKHz[stepIndex] : nil
+
         let name = decodeName(image[nameStart..<(nameStart + nameSize)])
         return ChannelRecord(index: index, label: label, name: name,
                              frequencyHz: freq, offsetHz: offset, mode: mode,
                              duplex: duplex, toneMode: isWeather ? "" : toneMode,
                              rtoneHz: rtone, ctoneHz: ctone, dtcsCode: dtcs,
-                             crossMode: isWeather ? "" : crossMode, skip: skip)
+                             crossMode: isWeather ? "" : crossMode, skip: skip, stepKHz: step)
     }
 
     /// Returns the tone for a byte, or nil when the byte is outside CHIRP's table.
