@@ -32,7 +32,7 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 
 - **Wanted:** a menu bar menu with the main actions, and Command shortcuts for them: Command-E to edit the selected memory, Command-S to save a copy, Command-D to download from the radio, and Command-U to upload to the radio once upload exists.
 - **Why it waits:** Edit, Save a Copy and Download are already buttons, so the shortcuts are a convenience. Upload does not exist yet, so its shortcut waits for it.
-- **Notes:** Command-S should save a copy, never overwrite the radio. Command-U needs the upload safety rules in "Edit and upload channels" first.
+- **Notes:** Command-S saves a copy, never the radio. Command-U opens Plan Upload, which reads the radio and shows the plan. Writing happens only through the plan sheet's Write to Radio button (done 2026-12-28).
 
 ## Location editing (done 2026-12-28)
 
