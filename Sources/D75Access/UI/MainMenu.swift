@@ -36,8 +36,27 @@ enum MainMenu {
         addMenu("Memory", to: mainMenu, [
             item("Edit Channel…", #selector(MainWindowController.editPressed), "e", target: controller),
             item("Add Channel…", #selector(MainWindowController.addPressed), target: controller),
+            regionMenuItem(for: controller),
+            item("Custom Offsets…", #selector(MainWindowController.customOffsetsPressed), target: controller),
         ])
         return mainMenu
+    }
+
+    /// "Region for Offsets" submenu: one item per region, with a check mark on the chosen one.
+    /// Each item's tag is the region's raw value, so the window knows which one was picked.
+    private static func regionMenuItem(for controller: MainWindowController) -> NSMenuItem {
+        let regionMenu = NSMenu(title: "Region for Offsets")
+        for region in OffsetRegion.allCases {
+            let regionItem = NSMenuItem(title: region.title,
+                                        action: #selector(MainWindowController.setRegionPressed(_:)),
+                                        keyEquivalent: "")
+            regionItem.tag = region.rawValue
+            regionItem.target = controller
+            regionMenu.addItem(regionItem)
+        }
+        let top = NSMenuItem(title: "Region for Offsets", action: nil, keyEquivalent: "")
+        top.submenu = regionMenu
+        return top
     }
 
     /// Adds a top-level menu with the given items.

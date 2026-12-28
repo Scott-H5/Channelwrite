@@ -97,10 +97,10 @@ final class ChannelEditor: NSObject {
         crossPopUp.setAccessibilityLabel("Cross mode, for Cross")
 
         // Turn the controls that apply to the current choices on or off as the user changes them.
-        for popUp in [duplexPopUp, toneModePopUp] {
-            popUp.target = self
-            popUp.action = #selector(updateControls)
-        }
+        duplexPopUp.target = self
+        duplexPopUp.action = #selector(duplexChanged)
+        toneModePopUp.target = self
+        toneModePopUp.action = #selector(updateControls)
         updateControls()
 
         offsetRowLabel.setAccessibilityElement(false)
@@ -191,6 +191,21 @@ final class ChannelEditor: NSObject {
     private func close() {
         parentWindow?.endSheet(sheet)
         keepAlive = nil
+    }
+
+    /// When the user picks plus or minus, fills in the region's usual offset for the band, but
+    /// only when the offset is still zero, so a typed offset is never replaced. The direction
+    /// stays with the user's choice (see OffsetRegion).
+    @objc private func duplexChanged() {
+        let duplex = ChannelEditor.duplexValues[duplexPopUp.indexOfSelectedItem]
+        let current = Double(offsetField.stringValue.trimmingCharacters(in: .whitespaces)) ?? 0
+        if duplex == "+" || duplex == "-", current == 0,
+           let mhz = Double(frequencyField.stringValue.trimmingCharacters(in: .whitespaces)),
+           let hz = UInt32(exactly: (mhz * 1_000_000).rounded()),
+           let suggested = OffsetRegion.current.suggestedOffsetHz(for: hz) {
+            offsetField.stringValue = String(format: "%.3f", Double(suggested) / 1_000_000)
+        }
+        updateControls()
     }
 
     /// Turns on only the controls that apply to the chosen duplex and tone mode.

@@ -449,6 +449,19 @@ final class MainWindowController: NSWindowController {
         }
     }
 
+    /// Sets the usual offset for each band in the Custom region.
+    @objc func customOffsetsPressed() {
+        guard let window else { return }
+        CustomOffsetsSheet.present(on: window) { self.setStatus($0) }
+    }
+
+    /// Chooses the region whose usual offsets the editor suggests. The item's tag is the region.
+    @objc func setRegionPressed(_ sender: NSMenuItem) {
+        guard let region = OffsetRegion(rawValue: sender.tag) else { return }
+        OffsetRegion.current = region
+        setStatus("Offsets are suggested for \(region.title). Choose plus or minus in the editor to see the suggestion.")
+    }
+
     /// Asks for a CHIRP-layout CSV file and stores its channels in the working copy.
     @objc func importPressed() {
         guard image != nil, let window else {
@@ -525,8 +538,14 @@ final class MainWindowController: NSWindowController {
     /// agree. While a sheet is open, the window's commands are greyed out too, so Command-S
     /// cannot open a second sheet over the editor. Other commands (Cut, Copy, Undo) are left alone.
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        // The region choices are always available, and the chosen one is checked.
+        if item.action == #selector(setRegionPressed(_:)) {
+            item.state = item.tag == OffsetRegion.current.rawValue ? .on : .off
+            return true
+        }
         let ours = [#selector(downloadPressed), #selector(editPressed), #selector(saveCopyPressed),
-                    #selector(addPressed), #selector(importPressed), #selector(openPressed)]
+                    #selector(addPressed), #selector(importPressed), #selector(openPressed),
+                    #selector(customOffsetsPressed)]
         guard let action = item.action, ours.contains(action) else { return true }
         // Save is the one command that works with the editor open; the others wait for it to close.
         if window?.attachedSheet != nil, !(action == #selector(saveCopyPressed) && openEditor != nil) {

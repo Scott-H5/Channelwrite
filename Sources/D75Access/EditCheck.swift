@@ -191,6 +191,28 @@ extension Probe {
             print("SKIP digital move test: no digital memory in this file")
         }
 
+        // Suggested offsets: the usual size for each band in each region, and none where
+        // the region sets none.
+        let offsetCases: [(OffsetRegion, UInt32, UInt32?)] = [
+            (.northAmerica, 146_520_000, 600_000), (.europe, 146_520_000, 600_000),
+            (.northAmerica, 446_000_000, 5_000_000), (.europe, 446_000_000, 7_600_000),
+            (.northAmerica, 223_500_000, 1_600_000), (.europe, 223_500_000, nil),
+            (.northAmerica, 52_525_000, 1_000_000), (.northAmerica, 300_000_000, nil),
+            (.none, 146_520_000, nil),
+        ]
+        let offsetFailures = offsetCases.filter { $0.0.suggestedOffsetHz(for: $0.1) != $0.2 }
+        print(offsetFailures.isEmpty ? "PASS suggested offsets match each region's bands" : "FAIL suggested offsets: \(offsetFailures)")
+        if !offsetFailures.isEmpty { failures += 1 }
+
+        // The Custom offsets sheet accepts 5 kHz multiples and empty fields, and says why it refuses the rest.
+        let names = ["6 m", "2 m", "1.25 m", "70 cm"]
+        let good = CustomOffsetsSheet.parse(["1.000", "0.600", "", "5.000"], names: names)
+        let bad = CustomOffsetsSheet.parse(["1.000", "0.601", "", ""], names: names)
+        let parsed = good.values == [1_000_000, 600_000, nil, 5_000_000] && good.problem == nil
+            && bad.problem == "2 m must be a multiple of 0.005 MHz, up to 100 MHz, such as 0.600."
+        print(parsed ? "PASS custom offsets accept 5 kHz steps and refuse others" : "FAIL custom offsets parse: \(good) \(bad)")
+        if !parsed { failures += 1 }
+
         // Opening a file gives back the same image it was read from.
         do {
             let reread = try MCPFile.load(from: file)

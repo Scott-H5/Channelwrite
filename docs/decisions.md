@@ -68,3 +68,16 @@ Choices made for the project and why. Newest first.
 
 - **Decision:** the editor has a Location field next to Name. Its value is saved with the memory's other edits, but kept in the app's location file, not in the radio's image.
 - **Why:** the radio has no location field. Keeping it beside the image means a city can be fixed by hand without changing anything the radio stores.
+
+## Region for offsets (2026-12-28)
+
+- **Decision:** the editor suggests the usual offset size for the band, for a region the operator picks (Memory > Region for Offsets; North America by default). It fills the offset only when plus or minus is chosen and the offset is zero.
+- **Why:** the usual offset depends on the region, and a suggestion saves typing. The direction is not suggested, because it depends on the band plan, and a typed offset is never replaced.
+- **Decision:** the region is kept in the app's preferences, not in the radio.
+
+## Custom offsets (2026-12-28)
+
+- **Decision:** a Custom region lets the operator set the usual offset for each of the four listed bands (6 m, 2 m, 1.25 m, 70 cm). Memory > Custom Offsets… holds the values, which start from the North American ones and are kept in the app's preferences.
+- **Why:** a split can differ from what the app was built with, or a band can be missing. The operator can correct the suggestion without a code change.
+- **Decision:** bands not in the list get no suggestion. The offset can still be typed in the editor, which takes any multiple of 5 kHz up to 100 MHz.
+- **Why:** adding a band needs a band edge, and the editor already accepts any offset, so an unlisted band is not blocked.

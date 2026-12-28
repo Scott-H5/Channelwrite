@@ -15,7 +15,14 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Why it waits:** upload writes to the radio, so it needs its own design: a backup first, a read-back check, and your explicit go-ahead for each write. Reading and the table come first.
 - **Confirmed so far:** a name typed on the radio shows in the table after a fresh download (channel 11, 2026-12-28).
 
-## Region-based offset suggestions
+## Region-based offset suggestions (done 2026-12-28)
+
+- Memory > Region for Offsets chooses North America (the default), Europe, or no suggestion. The editor fills in the usual offset size when plus or minus is chosen and the offset is zero. The direction is still the operator's choice.
+- Notes from the first version: 2 m is 600 kHz in both regions, 70 cm is 5 MHz in North America and 7.6 MHz in Europe, 1.25 m is 1.6 MHz in North America, 6 m is 1 MHz in North America. Other bands get no suggestion. These values should be checked against the operator's band plan before relying on them.
+
+- **Custom region (added 2026-12-28):** Memory > Custom Offsets… sets the usual offset for each of the four bands. Custom starts from the North American values. Bands the app does not list get no suggestion; the editor still accepts any offset typed by hand.
+
+### Original notes
 
 - **Wanted:** when a memory is set to plus or minus, suggest the usual repeater offset for the operator's region, for example plus or minus 600 kHz on 70 cm in North America, or plus or minus 5 MHz on 2 m. Europe and other regions use different splits.
 - **Why it waits:** it is a convenience, not a radio rule. CHIRP does not check repeater pairs, and nothing in the image says which convention a memory follows.
