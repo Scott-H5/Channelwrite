@@ -63,3 +63,8 @@ Choices made for the project and why. Newest first.
 - **Why:** replacing the image throws the window's edits away, and an accidental Command-O or Download should not do that silently.
 - **Decision:** a file is opened only if its size and first bytes match a TH-D75 image. Anything else is refused with a reason.
 - **Why:** a wrong file loaded as memories would show channels that are not there.
+
+## Location in the editor (2026-12-28)
+
+- **Decision:** the editor has a Location field next to Name. Its value is saved with the memory's other edits, but kept in the app's location file, not in the radio's image.
+- **Why:** the radio has no location field. Keeping it beside the image means a city can be fixed by hand without changing anything the radio stores.

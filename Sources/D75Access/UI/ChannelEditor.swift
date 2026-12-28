@@ -13,9 +13,12 @@ final class ChannelEditor: NSObject {
     /// The sheet window. The window controller attaches it to the main window.
     let sheet: NSWindow
     /// Called with the typed values. Throw to refuse them; the sheet then stays open.
-    var onSave: ((ChannelWriter.Edit) throws -> Void)?
+    /// The second value is the location (the town or city), which is kept in the app and
+    /// is not part of the radio's memory. Empty means no location.
+    var onSave: ((ChannelWriter.Edit, String) throws -> Void)?
 
     private let nameField = NSTextField()
+    private let locationField = NSTextField()
     private let frequencyField = NSTextField()
     private let modePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let duplexPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -39,16 +42,16 @@ final class ChannelEditor: NSObject {
     private static let toneModeTitles = ["No tone", "Tone", "TSQL", "DTCS", "Cross"]
 
     /// The editor for a channel that is already in the memory.
-    convenience init(record: ChannelRecord) {
-        self.init(edit: ChannelWriter.Edit(record), title: "Edit memory \(record.index)")
+    convenience init(record: ChannelRecord, location: String) {
+        self.init(edit: ChannelWriter.Edit(record), location: location, title: "Edit memory \(record.index)")
     }
 
     /// The editor for an empty memory, filled with the starting values.
     convenience init(newMemory index: Int) {
-        self.init(edit: ChannelWriter.blankEdit(), title: "New memory \(index)")
+        self.init(edit: ChannelWriter.blankEdit(), location: "", title: "New memory \(index)")
     }
 
-    private init(edit: ChannelWriter.Edit, title: String) {
+    private init(edit: ChannelWriter.Edit, location: String, title: String) {
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
                          styleMask: [.titled], backing: .buffered, defer: false)
         sheet.title = title
@@ -56,6 +59,7 @@ final class ChannelEditor: NSObject {
 
         // Fill the fields with the channel's current values.
         nameField.stringValue = edit.name
+        locationField.stringValue = location
         frequencyField.stringValue = ChannelEditor.megahertz(edit.frequencyHz)
         offsetField.stringValue = ChannelEditor.megahertz(edit.offsetHz)
         skipBox.state = edit.skip ? .on : .off
@@ -81,6 +85,7 @@ final class ChannelEditor: NSObject {
         // Each control gets a name for VoiceOver. The row labels are for sighted readers,
         // so VoiceOver skips them and reads only the control's own name.
         nameField.setAccessibilityLabel("Name, up to 16 characters")
+        locationField.setAccessibilityLabel("Location, the town or city. Kept in this app, not sent to the radio")
         frequencyField.setAccessibilityLabel("Frequency in megahertz")
         modePopUp.setAccessibilityLabel("Mode")
         duplexPopUp.setAccessibilityLabel("Duplex")
@@ -101,6 +106,7 @@ final class ChannelEditor: NSObject {
         offsetRowLabel.setAccessibilityElement(false)
         let grid = NSGridView(views: [
             [label("Name"), nameField],
+            [label("Location"), locationField],
             [label("Frequency (MHz)"), frequencyField],
             [label("Mode"), modePopUp],
             [label("Duplex"), duplexPopUp],
@@ -170,7 +176,7 @@ final class ChannelEditor: NSObject {
     func saveAndClose() -> Bool {
         do {
             let edit = try typedEdit()
-            try onSave?(edit)
+            try onSave?(edit, locationField.stringValue.trimmingCharacters(in: .whitespaces))
             close()
             return true
         } catch {

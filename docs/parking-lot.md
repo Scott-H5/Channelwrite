@@ -27,10 +27,9 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Why it waits:** Edit, Save a Copy and Download are already buttons, so the shortcuts are a convenience. Upload does not exist yet, so its shortcut waits for it.
 - **Notes:** Command-S should save a copy, never overwrite the radio. Command-U needs the upload safety rules in "Edit and upload channels" first.
 
-## Location editing
+## Location editing (done 2026-12-28)
 
-- **Wanted:** a Location field in the editor, so the city can be changed by hand, as the table shows it now.
-- **Why it waits:** locations are kept in this app only, in the `.locations.json` file. The editor and the table are already in place, so this is a small addition once the core is proven.
+- The editor has a Location field, saved in the `.locations.json` file beside the image. The radio is not changed.
 
 ## Keyboard navigation in the editor
 

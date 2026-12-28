@@ -287,13 +287,13 @@ final class MainWindowController: NSWindowController {
         guard let window else { return }
         let editor = ChannelEditor(newMemory: index)
         openEditor = editor
-        editor.onSave = { [weak self] edit in
+        editor.onSave = { [weak self] edit, place in
             guard let self, var working = self.image else { return }
             // ChannelWriter throws, and changes nothing, if the values are not ones the radio can store.
             try ChannelWriter.store(edit, at: index, in: &working)
             self.image = working
             self.unsavedChanges = true
-            self.locations[index] = nil
+            self.locations[index] = place.isEmpty ? nil : place
             self.showImage()
             self.selectMemory(index)
             self.setStatus("Memory \(index) added in this window. The radio is unchanged. Save a copy to keep it.")
@@ -355,14 +355,15 @@ final class MainWindowController: NSWindowController {
             return
         }
         guard let window else { return }
-        let editor = ChannelEditor(record: record)
+        let editor = ChannelEditor(record: record, location: locations[record.index] ?? "")
         openEditor = editor
-        editor.onSave = { [weak self] edit in
+        editor.onSave = { [weak self] edit, place in
             guard let self, var working = self.image else { return }
             // ChannelWriter throws, and changes nothing, if the edit is not one the radio can store.
             try ChannelWriter.apply(edit, to: record.index, in: &working)
             self.image = working
             self.unsavedChanges = true
+            self.locations[record.index] = place.isEmpty ? nil : place
             self.showImage()
             self.setStatus("Memory \(record.index) changed in this window. The radio is unchanged. Save a copy to keep the edits.")
         }
