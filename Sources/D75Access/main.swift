@@ -3,6 +3,7 @@
 //   --download <port> <file.d75>    read the memory image into a new file
 //   --channels <file.d75>           print the used channels, for checking against CHIRP
 //   --table-check <file.d75>        check the channel table without opening a window
+//   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
 //   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
 //   --import <image> <csv> <new.d75>  store a CHIRP-layout CSV into a copy of an image, and save it
 // With no flags, the app opens its window.
@@ -45,6 +46,13 @@ if let flag = arguments.firstIndex(of: "--import") {
         exit(2)
     }
     exit(Probe.importFile(image: arguments[flag + 1], csv: arguments[flag + 2], output: arguments[flag + 3]))
+}
+if let flag = arguments.firstIndex(of: "--menu-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --menu-check file.d75\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.menuCheck(file: arguments[flag + 1]) })
 }
 if let flag = arguments.firstIndex(of: "--table-check") {
     guard flag + 1 < arguments.count else {

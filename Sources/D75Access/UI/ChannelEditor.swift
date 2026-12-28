@@ -141,7 +141,11 @@ final class ChannelEditor: NSObject {
         sheet.contentView = content
         // Size the sheet to its contents, so the buttons at the bottom are not cut off.
         sheet.setContentSize(stack.fittingSize)
+        // Tab moves through the fields in the order they appear, top to bottom, then to the
+        // buttons. Recalculating the loop makes sure the order follows the grid, not the
+        // order the views were created in.
         sheet.initialFirstResponder = nameField
+        sheet.recalculateKeyViewLoop()
     }
 
     /// Shows the sheet on `window`.
@@ -156,15 +160,25 @@ final class ChannelEditor: NSObject {
     }
 
     @objc private func savePressed() {
+        saveAndClose()
+    }
+
+    /// Hands the typed values to onSave and closes the sheet. Returns false, and leaves the
+    /// sheet open with the reason in an alert, when the values are refused. Command-S in the
+    /// window uses this too, so it saves the same values the Save button would.
+    @discardableResult
+    func saveAndClose() -> Bool {
         do {
             let edit = try typedEdit()
             try onSave?(edit)
             close()
+            return true
         } catch {
             let alert = NSAlert()
             alert.messageText = "This memory was not changed"
             alert.informativeText = "\(error)"
             alert.beginSheetModal(for: sheet) { _ in }
+            return false
         }
     }
 

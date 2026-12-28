@@ -145,3 +145,38 @@ extension Probe {
         }
     }
 }
+
+extension Probe {
+    /// Lists every menu command with a shortcut, and whether the window says it can run now,
+    /// for a file loaded as a download would load it. Nothing is opened or saved.
+    @MainActor
+    static func menuCheck(file: String) -> Int32 {
+        guard let data = FileManager.default.contents(atPath: file), data.count > MCPFile.header.count else {
+            fputs("Could not read \(file)\n", stderr)
+            return 1
+        }
+        _ = NSApplication.shared
+        let controller = MainWindowController()
+        controller.load(image: [UInt8](data.dropFirst(MCPFile.header.count)))
+        let menu = MainMenu.build(for: controller)
+        for top in menu.items {
+            for item in top.submenu?.items ?? [] where !item.title.isEmpty && !item.isSeparatorItem {
+                let enabled = item.target is MainWindowController ? controller.validateMenuItem(item) : true
+                let key = item.keyEquivalent.isEmpty ? "-" : "Cmd-" + item.keyEquivalent.uppercased()
+                let target = item.target == nil ? "responder chain" : "window controller"
+                print("\(item.title)\t\(key)\t\(target)\t\(enabled ? "enabled" : "disabled")")
+            }
+        }
+        // Send a real Command-S key event through the menu bar's key handling. The window is
+        // not shown, so no panel appears; the menu only reports whether it took the key.
+        if let window = controller.window {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
+                                         timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                         characters: "s", charactersIgnoringModifiers: "s",
+                                         isARepeat: false, keyCode: 1)
+            let handled = event.map { menu.performKeyEquivalent(with: $0) } ?? false
+            print("Command-S taken by the menu: \(handled)")
+        }
+        return 0
+    }
+}

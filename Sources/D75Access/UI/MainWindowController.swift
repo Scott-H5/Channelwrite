@@ -18,6 +18,9 @@ final class MainWindowController: NSWindowController {
     private var image: [UInt8]?
     // Each memory's location (its city), kept beside the image and never sent to the radio.
     private var locations: [Int: String] = [:]
+    // The editor sheet while it is open, so Command-S can save from it. Weak: the sheet
+    // itself keeps the editor alive until it closes.
+    private weak var openEditor: ChannelEditor?
     private let editButton = NSButton(title: "Edit Channel…", target: nil, action: nil)
     private let saveCopyButton = NSButton(title: "Save a Copy…", target: nil, action: nil)
     private let importButton = NSButton(title: "Import CSV…", target: nil, action: nil)
@@ -135,6 +138,12 @@ final class MainWindowController: NSWindowController {
         window.makeFirstResponder(downloadButton)
     }
 
+    /// Loads an image into the window, as a download does. Used by the menu check.
+    func load(image: [UInt8]) {
+        self.image = image
+        showImage()
+    }
+
     /// Shows the given channels in the table, with their locations. Used by the table check.
     func show(channels: [ChannelRecord], locations: [Int: String] = [:]) {
         self.channels = channels
@@ -235,7 +244,7 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Asks for an empty memory number, then opens the editor for a new channel there.
-    @objc private func addPressed() {
+    @objc func addPressed() {
         guard let image, let window else {
             setStatus("Download from the radio first, so there is a memory image to add to.")
             return
@@ -273,6 +282,7 @@ final class MainWindowController: NSWindowController {
     private func presentNewChannel(at index: Int) {
         guard let window else { return }
         let editor = ChannelEditor(newMemory: index)
+        openEditor = editor
         editor.onSave = { [weak self] edit in
             guard let self, var working = self.image else { return }
             // ChannelWriter throws, and changes nothing, if the values are not ones the radio can store.
@@ -293,7 +303,7 @@ final class MainWindowController: NSWindowController {
         portPopUp.addItems(withTitles: ports.isEmpty ? ["No radio port found"] : ports)
     }
 
-    @objc private func downloadPressed() {
+    @objc func downloadPressed() {
         refreshPorts()
         guard let path = portPopUp.titleOfSelectedItem, path.hasPrefix("/dev/") else {
             setStatus("No radio port found. Connect the radio with its USB data cable and try again.")
@@ -323,7 +333,7 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Opens the editor for the selected memory. Only regular memories can be edited for now.
-    @objc private func editPressed() {
+    @objc func editPressed() {
         let row = tableView.selectedRow
         guard image != nil, row >= 0, row < channels.count else {
             setStatus("Choose a memory in the table first.")
@@ -336,6 +346,7 @@ final class MainWindowController: NSWindowController {
         }
         guard let window else { return }
         let editor = ChannelEditor(record: record)
+        openEditor = editor
         editor.onSave = { [weak self] edit in
             guard let self, var working = self.image else { return }
             // ChannelWriter throws, and changes nothing, if the edit is not one the radio can store.
@@ -348,7 +359,14 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Saves the working image to a new file. The panel will not replace an existing file.
-    @objc private func saveCopyPressed() {
+    @objc func saveCopyPressed() {
+        // With the editor open, Command-S saves only that memory's edits, the same as the
+        // editor's Save Changes button. It does not open the file dialog; that is Save a Copy
+        // outside the editor. If the values are refused, the editor says why.
+        if let editor = openEditor, window?.attachedSheet != nil {
+            editor.saveAndClose()
+            return
+        }
         guard let image, let window else { return }
         let panel = NSSavePanel()
         // No file type is set on the panel, so it does not add an extension of its own.
@@ -368,7 +386,7 @@ final class MainWindowController: NSWindowController {
     }
 
     /// Asks for a CHIRP-layout CSV file and stores its channels in the working copy.
-    @objc private func importPressed() {
+    @objc func importPressed() {
         guard image != nil, let window else {
             setStatus("Download from the radio first, so there is a memory image to import into.")
             return
@@ -436,6 +454,26 @@ final class MainWindowController: NSWindowController {
             .announcement: message,
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
+    }
+
+    /// Greys out a menu command when its button is greyed out, so the menu and the buttons
+    /// agree. While a sheet is open, the window's commands are greyed out too, so Command-S
+    /// cannot open a second sheet over the editor. Other commands (Cut, Copy, Undo) are left alone.
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let ours = [#selector(downloadPressed), #selector(editPressed), #selector(saveCopyPressed),
+                    #selector(addPressed), #selector(importPressed)]
+        guard let action = item.action, ours.contains(action) else { return true }
+        // Save is the one command that works with the editor open; the others wait for it to close.
+        if window?.attachedSheet != nil, !(action == #selector(saveCopyPressed) && openEditor != nil) {
+            return false
+        }
+        switch action {
+        case #selector(downloadPressed): return downloadButton.isEnabled
+        case #selector(editPressed): return editButton.isEnabled
+        case #selector(saveCopyPressed): return saveCopyButton.isEnabled
+        case #selector(addPressed): return addButton.isEnabled
+        default: return true  // Import CSV is always available once there is an image to import into
+        }
     }
 }
 
