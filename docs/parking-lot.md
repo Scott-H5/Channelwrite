@@ -67,3 +67,4 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 
 - **Wanted:** a plan with several memories, tested on the radio. Then a test of the window's Plan Restore path with a real failure.
 - **Why it waits:** the first real test changed one memory. Several memories means more blocks in one write, which should be tried with a backup in hand.
+- **Done 2026-12-28:** `--write-test <port> --yes --memories 3` renamed memories 1 to 3 (TESTM1 to TESTM3), wrote, read back, and restored the blank names. All three sit in one block (256), so the test did not yet cross blocks. Next: a test whose memories fall in different blocks.
