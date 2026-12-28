@@ -1,6 +1,8 @@
 // main.swift starts the app. Command-line modes run first and exit:
 //   --probe <port>                  read the model ID
 //   --download <port> <file.d75>    read the memory image into a new file
+//   --channels <file.d75>           print the used channels, for checking against CHIRP
+//   --table-check <file.d75>        check the channel table without opening a window
 // With no flags, the app opens its window.
 import AppKit
 
@@ -28,13 +30,6 @@ if let flag = arguments.firstIndex(of: "--channels") {
     exit(Probe.channels(file: arguments[flag + 1]))
 }
 
-if let flag = arguments.firstIndex(of: "--tree") {
-    guard flag + 1 < arguments.count else {
-        fputs("Usage: D75Access --tree file.d75\n", stderr)
-        exit(2)
-    }
-    exit(MainActor.assumeIsolated { Probe.dumpTree(file: arguments[flag + 1]) })
-}
 if let flag = arguments.firstIndex(of: "--table-check") {
     guard flag + 1 < arguments.count else {
         fputs("Usage: D75Access --table-check file.d75\n", stderr)

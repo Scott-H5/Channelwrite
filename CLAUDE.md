@@ -13,7 +13,7 @@ Last updated: 2026-12-27
 - Timing rule: after `0M PROGRAM`, reply waits must stay at 0.25 s (CHIRP's value). Longer waits made the radio drop out of programming mode, and the first block got no reply.
 - Also working: window with port picker, Download button, status line and channel table. Parser matches CHIRP's own reading on the saved backup: 24 used channels (8 regular, 10 WX, 6 call channels), tones included, identical output.
 - Tone modes: Tone, TSQL, DTCS and Cross are decoded from CHIRP's rules, but the backup only has Tone and WX channels, so TSQL and DTCS are not yet checked against real data.
-- VoiceOver: each row's children were bare text fields, not table cells, so VoiceOver had no cell structure to walk in either direction. `TableCell` is now an AXCell with its text as the value and its real column and row, and it has no children. `TableRow` marks rows. `--tree` prints the structure. Needs a VoiceOver check after relaunch. Fix in progress (2026-12-28): the table now fits the window (uniform column resizing, no horizontal scroll), and `ChannelTableView` returns the header cells as column headers, the same fix Clearcopy's log table uses. Check that Tone and Duplex are read under their own headings.
+- VoiceOver: fixed and confirmed by VoiceOver on one row in both directions (2026-12-28): each cell is a plain NSTableCellView, the table fits the window (no horizontal scroll), and `ChannelTableView` returns the header cells as column headings, the same approach Clearcopy's log table uses. Other rows still to check.
 - Names: blank for the saved channels (CHIRP reads the same blanks).
 - Next up: confirm channel numbering and call-channel names on the radio's display; check TSQL and DTCS channels against a backup that has them
 
