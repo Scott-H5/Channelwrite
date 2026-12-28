@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+*.xcuserstate
+xcuserdata/
+build/
+*.d75
+.venv/
+vendor/
+traces/

@@ -1,0 +1,50 @@
+// main.swift starts the app. Command-line modes run first and exit:
+//   --probe <port>                  read the model ID
+//   --download <port> <file.d75>    read the memory image into a new file
+// With no flags, the app opens its window.
+import AppKit
+
+let arguments = CommandLine.arguments
+if let flag = arguments.firstIndex(of: "--probe") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --probe /dev/cu.usbmodemXXXX\n", stderr)
+        exit(2)
+    }
+    exit(Probe.run(path: arguments[flag + 1]))
+}
+if let flag = arguments.firstIndex(of: "--download") {
+    guard flag + 2 < arguments.count else {
+        fputs("Usage: D75Access --download /dev/cu.usbmodemXXXX new-file.d75\n", stderr)
+        exit(2)
+    }
+    exit(Probe.download(path: arguments[flag + 1], to: arguments[flag + 2]))
+}
+
+if let flag = arguments.firstIndex(of: "--channels") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --channels file.d75\n", stderr)
+        exit(2)
+    }
+    exit(Probe.channels(file: arguments[flag + 1]))
+}
+
+if let flag = arguments.firstIndex(of: "--tree") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --tree file.d75\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.dumpTree(file: arguments[flag + 1]) })
+}
+if let flag = arguments.firstIndex(of: "--table-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --table-check file.d75\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.tableCheck(file: arguments[flag + 1]) })
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
