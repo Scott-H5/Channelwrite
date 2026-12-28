@@ -47,3 +47,23 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 
 - **Wanted:** Command-A to select all, plus Command-C, Command-V, Command-X, Command-Z and the usual arrow and Home/End movement in every text field, including the name, frequency and offset fields and the import and add-memory prompts.
 - **Why it waits:** the Edit menu is not in the app yet. Adding a standard Edit menu, with its key equivalents, is one change that covers every field, so it goes in with the menu bar work (see "Keyboard shortcuts and menu").
+
+## Upload: settings
+
+- **Wanted:** write radio settings (the menus) from the app, with the same plan, backup, read-back and restore steps as channels.
+- **Why it waits:** settings are not mapped. The plan treats their blocks as radio-only, and the radio changes some of that data itself between reads (blocks 1236, 1237, 1238, 1242). Each setting needs its byte mapped and tested on the radio, one at a time.
+
+## Upload: digital memories
+
+- **Wanted:** read, edit and write DV and DR memories, including their call-sign fields.
+- **Why it waits:** the call-sign fields are not mapped, so a plan containing a digital memory is refused. The write would otherwise leave those fields behind.
+
+## Upload: special channels
+
+- **Wanted:** edit and write the weather and call channels.
+- **Why it waits:** the window cannot edit them yet, and they have fields the editor does not show.
+
+## Upload: more than one memory, and more tests
+
+- **Wanted:** a plan with several memories, tested on the radio. Then a test of the window's Plan Restore path with a real failure.
+- **Why it waits:** the first real test changed one memory. Several memories means more blocks in one write, which should be tried with a backup in hand.
