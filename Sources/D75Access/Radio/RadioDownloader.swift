@@ -24,9 +24,8 @@ enum RadioDownloader {
     /// The caller runs this off the main thread, because it blocks until done.
     static func download(path: String,
                          progress: @Sendable (Int, Int) -> Void = { _, _ in }) throws -> DownloadResult {
-        let port = SerialPort(path: path)
+        let port = try RadioSession.openWithRetry(path: path)
         defer { port.close() }
-        try port.open(baud: RadioSession.detectionBauds[0])
         let identity = try RadioSession.identify(on: port)
         let image = try MemoryDownload.run(on: port, progress: progress)
         let backup = try saveBackup(image: image)

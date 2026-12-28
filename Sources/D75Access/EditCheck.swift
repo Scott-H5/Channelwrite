@@ -213,6 +213,67 @@ extension Probe {
         print(parsed ? "PASS custom offsets accept 5 kHz steps and refuse others" : "FAIL custom offsets parse: \(good) \(bad)")
         if !parsed { failures += 1 }
 
+        // Upload plan: an unchanged image gives an empty plan; an edited name gives one changed
+        // memory, in the blocks that hold it; a byte outside the edited memories is flagged; and a
+        // change made on the radio since the last read is flagged as a base mismatch.
+        let unchanged = UploadPlan.make(radio: original, working: original, base: original)
+        print(unchanged == UploadPlan.Result() ? "PASS unchanged image gives an empty plan" : "FAIL unchanged plan: \(unchanged)")
+        if unchanged != UploadPlan.Result() { failures += 1 }
+
+        if let memory = (0..<ChannelParser.regularCount).first(where: { original[ChannelParser.flagsOffset($0)] != 0xFF }) {
+            var renamed = original
+            let edit = ChannelWriter.Edit(ChannelParser.channels(from: original).first { $0.index == memory }!)
+            var changedEdit = edit
+            changedEdit.name = "PLAN TEST"
+            try? ChannelWriter.apply(changedEdit, to: memory, in: &renamed)
+            let plan = UploadPlan.make(radio: original, working: renamed, base: original)
+            let nameBlock = ChannelParser.nameOffset(memory) / MemoryDownload.blockSize
+            let ok = plan.memories == [UploadPlan.MemoryChange(index: memory, kind: "changed")]
+                && plan.blocks.contains(nameBlock) && plan.unexpectedBytes.isEmpty && plan.changedSinceRead.isEmpty
+            print(ok ? "PASS one renamed memory is planned as changed, in its block" : "FAIL renamed plan: \(plan)")
+            if !ok { failures += 1 }
+
+            // A settings byte changed on the radio: listed as radio-only, never written, no warning.
+            var moved = original
+            moved[0x1060] = moved[0x1060] == 0x01 ? 0x02 : 0x01
+            let settings = UploadPlan.make(radio: moved, working: renamed, base: original)
+            let settingsOK = settings.radioOnlyBlocks.contains(0x1060 / MemoryDownload.blockSize)
+                && !settings.blocks.contains(0x1060 / MemoryDownload.blockSize)
+                && settings.changedSinceRead.isEmpty && !settings.unexpectedBytes.isEmpty
+            print(settingsOK ? "PASS a settings byte changed on the radio is radio-only, with no warning" : "FAIL settings plan: \(settings)")
+            if !settingsOK { failures += 1 }
+
+            // A memory changed on the radio after the last read: the warning names its block.
+            var radioSide = original
+            var radioEdit = edit
+            radioEdit.name = "RADIO SIDE"
+            try? ChannelWriter.apply(radioEdit, to: memory, in: &radioSide)
+            let memoryMoved = UploadPlan.make(radio: radioSide, working: renamed, base: original)
+            let warnOK = memoryMoved.changedSinceRead.contains(nameBlock) && memoryMoved.refusedBlocks.isEmpty
+            print(warnOK ? "PASS a memory changed on the radio since the last read is flagged" : "FAIL memory warning: \(memoryMoved)")
+            if !warnOK { failures += 1 }
+        } else {
+            print("SKIP plan test: no used memory in this file")
+        }
+
+        // Upload safety, without a radio: a block CHIRP never writes is refused before the port is
+        // used, and the read-back comparison finds a block that does not match.
+        let refusedWrite: Bool = {
+            do {
+                try MemoryUpload.run(on: SerialPort(path: "/dev/null"), image: original, blocks: [MemoryUpload.lastWritableBlock + 1])
+                return false
+            } catch {
+                return true
+            }
+        }()
+        print(refusedWrite ? "PASS a block the app never writes is refused before the radio is used" : "FAIL a forbidden block was accepted")
+        if !refusedWrite { failures += 1 }
+        var readBack = original
+        readBack[3 * MemoryDownload.blockSize] ^= 0x01
+        let mismatched = MemoryUpload.mismatches(readBack: readBack, written: original, blocks: [2, 3])
+        print(mismatched == [3] ? "PASS read-back finds the block that does not match" : "FAIL read-back mismatches: \(mismatched)")
+        if mismatched != [3] { failures += 1 }
+
         // Opening a file gives back the same image it was read from.
         do {
             let reread = try MCPFile.load(from: file)

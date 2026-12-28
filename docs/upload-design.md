@@ -1,10 +1,20 @@
 # Upload design
 
-Status: decided 2026-12-28, not built. No upload code exists yet. Nothing here runs until Scott approves the code, and then each write still needs its own go-ahead in the window.
+Status: built 2026-12-28, not yet tested on the radio. File > Plan Upload… reads the radio, saves a backup, and shows the plan. The plan sheet's Write to Radio button writes the planned blocks, reads the radio back and compares. A failed write or read-back offers a restore plan, never a write. The first radio test still needs Scott's go-ahead, then a single renamed memory and a restore.
 
 ## What upload does
 
 Upload writes the working image (the radio's image with the window's edits) to the radio's memory, over the same programming session the download uses. It is the one feature that can change what the radio does, so everything below makes a bad write reversible or visible before it happens.
+
+## Revision 2026-12-28: radio-only data
+
+Some blocks outside the memories change on the radio between reads, with nothing edited (blocks 1236, 1237, 1238 and 1242 in the 2026-12-28 reads). Those bytes are not channels, and writing them back would overwrite whatever the radio wrote itself. So the plan now sorts every differing block:
+
+- **Write:** every differing byte is inside an edited memory (flags, records or names of the 1000 regular memories).
+- **Refused:** the block mixes edited and outside bytes. The upload stops until it is sorted out.
+- **Radio-only:** every differing byte is outside the edited memories. Listed, never written.
+
+The "radio changed since the window read it" warning counts only changes inside edited memories, because only those could be overwritten.
 
 ## What CHIRP does, and what we chose
 

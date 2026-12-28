@@ -180,3 +180,10 @@ extension Probe {
         return 0
     }
 }
+
+extension Probe {
+    /// Runs the agreed one-memory write test (see WriteTest.swift). Writes to the radio.
+    static func writeTest(path: String) -> Int32 {
+        WriteTest.run(path: path)
+    }
+}

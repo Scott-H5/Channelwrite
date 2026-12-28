@@ -42,6 +42,29 @@ enum RadioSession {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Opens the port, retrying for up to 10 seconds. Right after the radio leaves programming mode,
+    /// its USB connection re-enumerates, and configuring the port then fails with "Device not configured".
+    /// Nothing is sent by a failed open, so retrying is safe for reads and writes alike.
+    static func openWithRetry(path: String) throws -> SerialPort {
+        // Give the radio time to finish leaving programming mode and resetting its USB link.
+        // Opening straight away, as the first attempts did, failed or got no reply.
+        Thread.sleep(forTimeInterval: 2)
+        var attempts = 0
+        while true {
+            let port = SerialPort(path: path)
+            do {
+                try port.open(baud: detectionBauds[0])
+                Thread.sleep(forTimeInterval: 0.5)  // let the link settle before the first command
+                return port
+            } catch {
+                port.close()
+                attempts += 1
+                if attempts >= 20 { throw error }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+        }
+    }
+
     /// Finds the speed the radio answers at, then reads its model ID.
     /// Mirrors CHIRP's `_detect_baud` and `get_id`.
     static func identify(on port: SerialPort) throws -> RadioIdentity {

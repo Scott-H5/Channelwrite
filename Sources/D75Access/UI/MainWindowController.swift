@@ -24,6 +24,9 @@ final class MainWindowController: NSWindowController {
     // True once the window has edits that no saved copy holds yet. Replacing the image, by a
     // download or by opening a file, asks first when this is set.
     private var unsavedChanges = false
+    // The radio's image as the window last read it. An upload plan checks that the radio has not
+    // changed since then, because writing would overwrite such a change.
+    private var radioBase: [UInt8]?
     private let editButton = NSButton(title: "Edit Channel…", target: nil, action: nil)
     private let saveCopyButton = NSButton(title: "Save a Copy…", target: nil, action: nil)
     private let importButton = NSButton(title: "Import CSV…", target: nil, action: nil)
@@ -332,6 +335,7 @@ final class MainWindowController: NSWindowController {
                     }
                 }.value
                 self.image = result.image
+                self.radioBase = result.image
                 self.unsavedChanges = false
                 self.showImage()
                 let backup = result.backupPath.map { "Backup saved to \($0)." } ?? ""
@@ -455,6 +459,118 @@ final class MainWindowController: NSWindowController {
         CustomOffsetsSheet.present(on: window) { self.setStatus($0) }
     }
 
+    /// Reads the radio and shows what an upload would write. The read also saves a backup.
+    /// Nothing is written unless the operator presses Write to Radio on the plan.
+    @objc func planUploadPressed() {
+        guard let working = image else {
+            setStatus("Download from the radio first, so there is a working copy to compare.")
+            return
+        }
+        startPlan(working: working)
+    }
+
+    /// What a write will send, kept from the plan so the write uses exactly what was shown.
+    private struct PendingWrite: Sendable {
+        let port: String
+        let working: [UInt8]
+        let blocks: [Int]
+        let backupPath: String?
+    }
+
+    /// Reads the radio, plans writing `working` to it, and shows the plan. The Write to Radio
+    /// button appears only when the plan allows a write.
+    private func startPlan(working: [UInt8]) {
+        guard let window else { return }
+        guard downloadButton.isEnabled else {
+            setStatus("The radio is busy. Wait for the current read or write to finish.")
+            return
+        }
+        refreshPorts()
+        guard let path = portPopUp.titleOfSelectedItem, path.hasPrefix("/dev/") else {
+            setStatus("No radio port found. Connect the radio with its USB data cable and try again.")
+            return
+        }
+        downloadButton.isEnabled = false
+        portPopUp.isEnabled = false
+        setStatus("Reading the radio to plan an upload. Nothing is written.")
+
+        Task {
+            do {
+                let read = try await Task.detached(priority: .userInitiated) {
+                    try RadioDownloader.download(path: path) { _, _ in }
+                }.value
+                let plan = UploadPlan.make(radio: read.image, working: working, base: self.radioBase)
+                // A plan with refused blocks or a radio change in edited memories cannot be written.
+                let canWrite = plan.refusedBlocks.isEmpty && plan.changedSinceRead.isEmpty && !plan.blocks.isEmpty
+                let pending = PendingWrite(port: path, working: working, blocks: plan.blocks, backupPath: read.backupPath)
+                let sheet = UploadPlanSheet(title: "Upload plan", text: UploadPlan.text(plan),
+                                            onWrite: canWrite ? { self.writeToRadio(pending) } : nil)
+                sheet.present(on: window)
+                let backup = read.backupPath.map { " Backup saved to \($0)." } ?? ""
+                self.finish("Plan ready: \(plan.memories.count) memories and \(plan.blocks.count) blocks would change.\(backup) Nothing has been written to the radio.")
+            } catch {
+                self.finish("Could not read the radio for the plan: \(error)")
+            }
+        }
+    }
+
+    /// Writes the planned blocks, then reads the radio back and compares it with what was written.
+    /// Runs only from the Write to Radio button on a plan the operator has read.
+    private func writeToRadio(_ pending: PendingWrite) {
+        downloadButton.isEnabled = false
+        portPopUp.isEnabled = false
+        setStatus("Writing \(pending.blocks.count) blocks to the radio. Keep it connected and do not unplug it.")
+        let backupNote = pending.backupPath.map { " The earlier memories are in \($0)." } ?? ""
+
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    let port = try RadioSession.openWithRetry(path: pending.port)
+                    defer { port.close() }
+                    _ = try RadioSession.identify(on: port)
+                    try MemoryUpload.run(on: port, image: pending.working, blocks: pending.blocks)
+                }.value
+                let readBack = try await Task.detached(priority: .userInitiated) {
+                    try RadioDownloader.download(path: pending.port) { _, _ in }
+                }.value
+                let bad = MemoryUpload.mismatches(readBack: readBack.image, written: pending.working, blocks: pending.blocks)
+                if bad.isEmpty {
+                    // The radio now holds these memories, so they are no longer unsaved in this window.
+                    self.radioBase = readBack.image
+                    self.unsavedChanges = false
+                    self.finish("Written to the radio and read back: all \(pending.blocks.count) blocks match.\(backupNote)")
+                } else {
+                    self.radioBase = nil
+                    self.finish("Read-back did not match in blocks \(bad.map(String.init).joined(separator: ", ")).\(backupNote)")
+                    self.offerRestore(pending)
+                }
+            } catch {
+                self.radioBase = nil
+                self.finish("Write failed: \(error).\(backupNote)")
+                self.offerRestore(pending)
+            }
+        }
+    }
+
+    /// After a failed or unverified write, offers to plan putting the earlier memories back from
+    /// the backup. It only plans: the operator reads the plan and presses Write to Radio.
+    private func offerRestore(_ pending: PendingWrite) {
+        guard let window, let backupPath = pending.backupPath else { return }
+        let alert = NSAlert()
+        alert.messageText = "Restore the earlier memories?"
+        alert.informativeText = "The radio may hold a mix of old and new memories. Plan a restore from \(URL(fileURLWithPath: backupPath).lastPathComponent). You will read the plan before anything is written."
+        alert.addButton(withTitle: "Plan Restore")
+        alert.addButton(withTitle: "Not Now")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            do {
+                self.startPlan(working: try MCPFile.load(from: backupPath))
+            } catch {
+                self.setStatus("Could not open the backup for a restore plan: \(error)")
+            }
+        }
+    }
+
     /// Chooses the region whose usual offsets the editor suggests. The item's tag is the region.
     @objc func setRegionPressed(_ sender: NSMenuItem) {
         guard let region = OffsetRegion(rawValue: sender.tag) else { return }
@@ -545,7 +661,7 @@ final class MainWindowController: NSWindowController {
         }
         let ours = [#selector(downloadPressed), #selector(editPressed), #selector(saveCopyPressed),
                     #selector(addPressed), #selector(importPressed), #selector(openPressed),
-                    #selector(customOffsetsPressed)]
+                    #selector(customOffsetsPressed), #selector(planUploadPressed)]
         guard let action = item.action, ours.contains(action) else { return true }
         // Save is the one command that works with the editor open; the others wait for it to close.
         if window?.attachedSheet != nil, !(action == #selector(saveCopyPressed) && openEditor != nil) {

@@ -81,3 +81,26 @@ Choices made for the project and why. Newest first.
 - **Why:** a split can differ from what the app was built with, or a band can be missing. The operator can correct the suggestion without a code change.
 - **Decision:** bands not in the list get no suggestion. The offset can still be typed in the editor, which takes any multiple of 5 kHz up to 100 MHz.
 - **Why:** adding a band needs a band edge, and the editor already accepts any offset, so an unlisted band is not blocked.
+
+## Upload plan, read only (2026-12-28)
+
+- **Decision:** File > Plan Upload… reads the radio (saving a backup), compares it with the working copy, and shows the plan in a sheet: the memories that would change, the blocks, any bytes outside the memories the app edits, and any change the radio made since the window last read it. It writes nothing.
+- **Why:** the plan is the check the write will depend on, and it can be reviewed without any risk to the radio.
+- **Decision:** the window keeps the image from its last read as the base. The plan treats a radio change since then as a warning.
+- **Why:** writing would overwrite a change made with the radio's own keys.
+
+## Plan sorts blocks by what changed (2026-12-28)
+
+- **Decision:** the upload plan writes only blocks whose differences are all inside edited memories. Blocks that differ only outside them are listed as radio-only and never written. A block with both kinds is refused.
+- **Why:** the radio changes some data outside the memories between reads with nothing edited. Writing that data back would overwrite whatever the radio wrote itself.
+- **Decision:** the radio-changed warning counts only changes inside edited memories.
+- **Why:** a warning about data the app never writes would stop every upload.
+
+## Write to radio (2026-12-28)
+
+- **Decision:** the only write is the Write to Radio button on a plan sheet. Its plan is the one shown, so the write sends the same blocks the operator read.
+- **Why:** nothing should reach the radio without a plan the operator has read.
+- **Decision:** the write sends only planned blocks, never blocks 1953 and 1954, and stops at the first block that is not acknowledged. "E" always leaves programming mode.
+- **Why:** this matches CHIRP's sequence, and a partial write is safer to stop than to continue.
+- **Decision:** after a write, the window reads the radio back and compares the written blocks. A mismatch or failure offers Plan Restore from the backup, never a write.
+- **Why:** the backup is the way back, and the operator should see that plan before anything is written.
