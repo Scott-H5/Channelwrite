@@ -48,6 +48,7 @@ Last updated: 2026-12-27
 - Read-only radio check: `.build/debug/D75Access --probe /dev/cu.usbmodemXXXX`
 - Channel parser: `Sources/D75Access/Image/ChannelParser.swift` (checked with `--channels <file.d75>` against CHIRP's `get_memory`)
 - Window: `Sources/D75Access/UI/MainWindowController.swift`; shared download: `Sources/D75Access/Radio/RadioDownloader.swift`
+- Open a saved file: `MCPFile.load` (in `Sources/D75Access/Image/MCPFile.swift`), used by File > Open Backup or Memory File… in `MainWindowController`
 - Channel writer (edits, analog memories only): `Sources/D75Access/Image/ChannelWriter.swift`; editor sheet: `Sources/D75Access/UI/ChannelEditor.swift`; also `ChannelWriter.swap` (moves a memory, Command-Up/Down) and `blankEdit` (new memory)
 - CSV import (CHIRP layout, analog rows; digital left out; name is the callsign, city kept as a location): `Sources/D75Access/Image/ChannelImporter.swift`; check from Terminal: `.build/debug/D75Access --import <image.d75> <channels.csv> <new.d75>`
 - Locations (city per memory, not sent to the radio; saved as `<name>.locations.json` beside the .d75): `Sources/D75Access/Image/LocationStore.swift`

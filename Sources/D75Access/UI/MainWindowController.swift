@@ -21,6 +21,9 @@ final class MainWindowController: NSWindowController {
     // The editor sheet while it is open, so Command-S can save from it. Weak: the sheet
     // itself keeps the editor alive until it closes.
     private weak var openEditor: ChannelEditor?
+    // True once the window has edits that no saved copy holds yet. Replacing the image, by a
+    // download or by opening a file, asks first when this is set.
+    private var unsavedChanges = false
     private let editButton = NSButton(title: "Edit Channel…", target: nil, action: nil)
     private let saveCopyButton = NSButton(title: "Save a Copy…", target: nil, action: nil)
     private let importButton = NSButton(title: "Import CSV…", target: nil, action: nil)
@@ -230,6 +233,7 @@ final class MainWindowController: NSWindowController {
             return
         }
         image = working
+        unsavedChanges = true
         // The locations belong to the memories, so they move with the channels.
         let here = locations[source]
         locations[source] = locations[target]
@@ -288,6 +292,7 @@ final class MainWindowController: NSWindowController {
             // ChannelWriter throws, and changes nothing, if the values are not ones the radio can store.
             try ChannelWriter.store(edit, at: index, in: &working)
             self.image = working
+            self.unsavedChanges = true
             self.locations[index] = nil
             self.showImage()
             self.selectMemory(index)
@@ -304,6 +309,10 @@ final class MainWindowController: NSWindowController {
     }
 
     @objc func downloadPressed() {
+        confirmReplacingImage { self.startDownload() }
+    }
+
+    private func startDownload() {
         refreshPorts()
         guard let path = portPopUp.titleOfSelectedItem, path.hasPrefix("/dev/") else {
             setStatus("No radio port found. Connect the radio with its USB data cable and try again.")
@@ -323,6 +332,7 @@ final class MainWindowController: NSWindowController {
                     }
                 }.value
                 self.image = result.image
+                self.unsavedChanges = false
                 self.showImage()
                 let backup = result.backupPath.map { "Backup saved to \($0)." } ?? ""
                 self.finish("Read \(result.identity.model). \(self.channels.count) used channels. \(backup)")
@@ -352,6 +362,7 @@ final class MainWindowController: NSWindowController {
             // ChannelWriter throws, and changes nothing, if the edit is not one the radio can store.
             try ChannelWriter.apply(edit, to: record.index, in: &working)
             self.image = working
+            self.unsavedChanges = true
             self.showImage()
             self.setStatus("Memory \(record.index) changed in this window. The radio is unchanged. Save a copy to keep the edits.")
         }
@@ -378,10 +389,62 @@ final class MainWindowController: NSWindowController {
             do {
                 try MCPFile.save(image: image, to: path)
                 try LocationStore.save(self.locations, beside: path)
+                self.unsavedChanges = false
                 self.setStatus("Saved a copy to \(path), with locations beside it if there are any. The radio is unchanged.")
             } catch {
                 self.setStatus("Could not save the copy: \(error)")
             }
+        }
+    }
+
+    /// Runs `action` now if the window has no unsaved edits. Otherwise it asks first, because
+    /// replacing the image throws those edits away.
+    private func confirmReplacingImage(then action: @escaping () -> Void) {
+        guard unsavedChanges, let window else {
+            action()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Discard the unsaved edits?"
+        alert.informativeText = "The edits made in this window have not been saved to a copy. They will be lost if you continue."
+        alert.addButton(withTitle: "Discard Edits")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { action() }
+        }
+    }
+
+    /// Asks for a saved .d75 file and opens it in place of the working image. The panel starts in
+    /// the backups folder, so the saved backups are listed there. A file from anywhere else works too.
+    @objc func openPressed() {
+        confirmReplacingImage { self.showOpenPanel() }
+    }
+
+    private func showOpenPanel() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        // Downloads save their backups here (see RadioDownloader), so start in that folder.
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("D75-backups", isDirectory: true)
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            self.openImage(at: url.path)
+        }
+    }
+
+    /// Loads the image in the file at `path`, and the locations saved beside it. The radio is not touched.
+    private func openImage(at path: String) {
+        do {
+            let loaded = try MCPFile.load(from: path)
+            let savedLocations = try LocationStore.load(beside: path)
+            image = loaded
+            locations = savedLocations
+            unsavedChanges = false
+            showImage()
+            setStatus("Opened \(URL(fileURLWithPath: path).lastPathComponent), with \(channels.count) used channels. The radio is unchanged.")
+        } catch {
+            setStatus("Could not open \(URL(fileURLWithPath: path).lastPathComponent): \(error)")
         }
     }
 
@@ -408,6 +471,7 @@ final class MainWindowController: NSWindowController {
             let text = try String(contentsOf: url, encoding: .utf8)
             let report = try ChannelImporter.importCSV(text, into: &working)
             image = working
+            unsavedChanges = true
             // Each stored memory takes its new location, or loses the old one if the row has none.
             for index in report.storedIndexes {
                 locations[index] = report.locations[index]
@@ -461,7 +525,7 @@ final class MainWindowController: NSWindowController {
     /// cannot open a second sheet over the editor. Other commands (Cut, Copy, Undo) are left alone.
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let ours = [#selector(downloadPressed), #selector(editPressed), #selector(saveCopyPressed),
-                    #selector(addPressed), #selector(importPressed)]
+                    #selector(addPressed), #selector(importPressed), #selector(openPressed)]
         guard let action = item.action, ours.contains(action) else { return true }
         // Save is the one command that works with the editor open; the others wait for it to close.
         if window?.attachedSheet != nil, !(action == #selector(saveCopyPressed) && openEditor != nil) {

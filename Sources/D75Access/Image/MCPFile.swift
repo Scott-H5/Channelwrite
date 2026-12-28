@@ -8,9 +8,12 @@ import Foundation
 enum MCPFileError: Error, CustomStringConvertible {
     case wrongImageSize(Int)
     case alreadyExists(String)
+    case notAnImage(String)
 
     var description: String {
         switch self {
+        case .notAnImage(let path):
+            return "\(path) is not a TH-D75 memory file. Its size or header is wrong, so it was not opened."
         case .wrongImageSize(let size):
             return "The image is \(size) bytes. A TH-D75 image must be \(MemoryDownload.imageSize) bytes."
         case .alreadyExists(let path):
@@ -45,5 +48,16 @@ enum MCPFile {
         }
         let data = Data(header + image)
         try data.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+    }
+
+    /// Reads the image from a saved .d75 file, without its header. Refuses a file that is
+    /// not a TH-D75 image, so a wrong file is never loaded as memories.
+    static func load(from path: String) throws -> [UInt8] {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard data.count == header.count + MemoryDownload.imageSize,
+              data.prefix(7).elementsEqual(header.prefix(7)) else {  // "MCP-D75" starts every file
+            throw MCPFileError.notAnImage(path)
+        }
+        return [UInt8](data.dropFirst(header.count))
     }
 }

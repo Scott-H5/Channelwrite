@@ -191,6 +191,16 @@ extension Probe {
             print("SKIP digital move test: no digital memory in this file")
         }
 
+        // Opening a file gives back the same image it was read from.
+        do {
+            let reread = try MCPFile.load(from: file)
+            print(reread == original ? "PASS opening the file gives back its image" : "FAIL opened image differs")
+            if reread != original { failures += 1 }
+        } catch {
+            print("FAIL could not open \(file): \(error)")
+            failures += 1
+        }
+
         // Save the sample edit beside the input, for CHIRP to read back.
         // A new name each run, so an earlier result is never replaced.
         let stamp = Int(Date().timeIntervalSince1970)

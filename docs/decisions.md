@@ -54,3 +54,12 @@ Choices made for the project and why. Newest first.
 - **Why:** the table lists only used memories, so the editor needed another way to reach an empty one.
 - **Decision:** the table has a Step column, from the memory's tuning step (for example "5 kHz" or "6.25 kHz"). The step list now lives in ChannelParser.
 - **Why:** CHIRP shows the step, and the CSV carries it. The parser is the one place that reads the record, so the list belongs there.
+
+## Opening a saved file, and discarding edits (2026-12-28)
+
+- **Decision:** File > Open Backup or Memory File… (Command-O) loads any saved .d75 into the window, with the locations beside it. Its panel opens in the backups folder, so the saved backups are listed there. This is the first step of the backup manager; a separate list window is not built yet.
+- **Why:** a file picker already lists and opens files, and the same command opens a file from anywhere, so one command covers both backups and imports. Export is Save a Copy.
+- **Decision:** before a download or an open replaces the window's image, the app asks first if there are edits no saved copy holds. Saving a copy, or opening a file, clears that state.
+- **Why:** replacing the image throws the window's edits away, and an accidental Command-O or Download should not do that silently.
+- **Decision:** a file is opened only if its size and first bytes match a TH-D75 image. Anything else is refused with a reason.
+- **Why:** a wrong file loaded as memories would show channels that are not there.
