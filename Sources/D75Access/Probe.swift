@@ -183,7 +183,7 @@ extension Probe {
 
 extension Probe {
     /// Runs the agreed one-memory write test (see WriteTest.swift). Writes to the radio.
-    static func writeTest(path: String, count: Int) -> Int32 {
-        WriteTest.run(path: path, count: count)
+    static func writeTest(path: String, count: Int, pick: [Int]?) -> Int32 {
+        WriteTest.run(path: path, count: count, pick: pick)
     }
 }

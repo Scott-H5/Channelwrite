@@ -12,7 +12,8 @@
 import Foundation
 
 enum WriteTest {
-    static func run(path: String, count: Int = 1) -> Int32 {
+    /// `pick` names the memories to test. When it is nil, the first `count` analog memories are used.
+    static func run(path: String, count: Int = 1, pick: [Int]? = nil) -> Int32 {
         do {
             // 1. Read the radio and keep the backup.
             let read = try RadioDownloader.download(path: path) { _, _ in }
@@ -21,11 +22,20 @@ enum WriteTest {
 
             // 2. Rename the first `count` analog memories in a copy of the image.
             let channels = ChannelParser.channels(from: before)
-            let targets = channels.filter { $0.index < ChannelParser.regularCount && ChannelWriter.editableModes.contains($0.mode) }
-                .prefix(count)
-            guard targets.count == count else {
-                print("Only \(targets.count) analog memories are available; \(count) were asked for.")
-                return 1
+            let analog = channels.filter { $0.index < ChannelParser.regularCount && ChannelWriter.editableModes.contains($0.mode) }
+            let targets: [ChannelRecord]
+            if let pick {
+                targets = pick.compactMap { number in analog.first { $0.index == number } }
+                guard targets.count == pick.count else {
+                    print("Memories \(pick) must all be used analog memories. Nothing was written.")
+                    return 1
+                }
+            } else {
+                targets = Array(analog.prefix(count))
+                guard targets.count == count else {
+                    print("Only \(targets.count) analog memories are available; \(count) were asked for.")
+                    return 1
+                }
             }
             var working = before
             for (number, channel) in targets.enumerated() {

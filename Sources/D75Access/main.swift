@@ -4,7 +4,7 @@
 //   --channels <file.d75>           print the used channels, for checking against CHIRP
 //   --table-check <file.d75>        check the channel table without opening a window
 //   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
-//   --write-test <port> --yes [--memories N]  WRITES to the radio: renames N memories, then restores them
+//   --write-test <port> --yes [--memories N | --pick 1,7]  WRITES to the radio: renames memories, then restores them
 //   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
 //   --import <image> <csv> <new.d75>  store a CHIRP-layout CSV into a copy of an image, and save it
 // With no flags, the app opens its window.
@@ -54,11 +54,16 @@ if let flag = arguments.firstIndex(of: "--write-test") {
         fputs("Usage: D75Access --write-test /dev/cu.usbmodemXXXX --yes\n", stderr)
         exit(2)
     }
+    // --memories N tests the first N analog memories; --pick 1,7 tests the memories named.
     var count = 1
+    var pick: [Int]? = nil
     if let n = arguments.firstIndex(of: "--memories"), n + 1 < arguments.count, let value = Int(arguments[n + 1]), value >= 1 {
         count = value
     }
-    exit(Probe.writeTest(path: arguments[flag + 1], count: count))
+    if let n = arguments.firstIndex(of: "--pick"), n + 1 < arguments.count {
+        pick = arguments[n + 1].split(separator: ",").compactMap { Int($0) }
+    }
+    exit(Probe.writeTest(path: arguments[flag + 1], count: count, pick: pick))
 }
 if let flag = arguments.firstIndex(of: "--restore-test") {
     guard flag + 2 < arguments.count, arguments.contains("--yes") else {
