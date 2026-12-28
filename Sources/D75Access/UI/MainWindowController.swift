@@ -354,8 +354,8 @@ final class MainWindowController: NSWindowController {
             return
         }
         let record = channels[row]
-        guard record.index < ChannelParser.regularCount else {
-            setStatus("Special channels can't be edited yet.")
+        guard record.index < ChannelParser.regularCount || ChannelWriter.isSpecialEditable(record.index) else {
+            setStatus("\(record.label) can only be read for now. Weather channels and FM call channels can be edited.")
             return
         }
         guard let window else { return }
@@ -364,7 +364,12 @@ final class MainWindowController: NSWindowController {
         editor.onSave = { [weak self] edit, place in
             guard let self, var working = self.image else { return }
             // ChannelWriter throws, and changes nothing, if the edit is not one the radio can store.
-            try ChannelWriter.apply(edit, to: record.index, in: &working)
+            if record.index < ChannelParser.regularCount {
+                try ChannelWriter.apply(edit, to: record.index, in: &working)
+            } else {
+                // A special channel: only its name and frequency change.
+                try ChannelWriter.applySpecial(name: edit.name, frequencyHz: edit.frequencyHz, to: record.index, in: &working)
+            }
             self.image = working
             self.unsavedChanges = true
             self.locations[record.index] = place.isEmpty ? nil : place
@@ -501,7 +506,8 @@ final class MainWindowController: NSWindowController {
                 }.value
                 let plan = UploadPlan.make(radio: read.image, working: working, base: self.radioBase)
                 // A plan with refused blocks or a radio change in edited memories cannot be written.
-                let canWrite = plan.refusedBlocks.isEmpty && plan.changedSinceRead.isEmpty && !plan.blocks.isEmpty
+                let canWrite = plan.refusedBlocks.isEmpty && plan.changedSinceRead.isEmpty
+                    && plan.specialChanged.isEmpty && !plan.blocks.isEmpty
                 let pending = PendingWrite(port: path, working: working, blocks: plan.blocks, backupPath: read.backupPath)
                 let sheet = UploadPlanSheet(title: "Upload plan", text: UploadPlan.text(plan),
                                             onWrite: canWrite ? { self.writeToRadio(pending) } : nil)

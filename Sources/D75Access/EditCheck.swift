@@ -274,6 +274,46 @@ extension Probe {
         print(mismatched == [3] ? "PASS read-back finds the block that does not match" : "FAIL read-back mismatches: \(mismatched)")
         if mismatched != [3] { failures += 1 }
 
+        // Special channels: a weather channel's name and frequency change, and nothing else does;
+        // an FM call channel's name lands in its shifted slot; scan edges are refused; and the plan
+        // flags any special-channel change, so it cannot be written yet.
+        if let wx = ChannelWriter.specialLabel(1101), wx == "WX1", original[ChannelParser.flagsOffset(1101)] != 0xFF {
+            var special = original
+            try? ChannelWriter.applySpecial(name: "WXTEST", frequencyHz: 162_450_000, to: 1101, in: &special)
+            let read = ChannelParser.channels(from: special).first { $0.index == 1101 }
+            let recordBefore = Array(original[ChannelParser.memoryOffset(1101)..<(ChannelParser.memoryOffset(1101) + 40)])
+            let recordAfter = Array(special[ChannelParser.memoryOffset(1101)..<(ChannelParser.memoryOffset(1101) + 40)])
+            let changedBytes = (0..<40).filter { recordBefore[$0] != recordAfter[$0] }
+            let wxOK = read?.name == "WXTEST" && read?.frequencyHz == 162_450_000
+                && changedBytes.allSatisfy({ $0 <= 3 || $0 == 8 })  // frequency bytes, and the step bits
+            print(wxOK ? "PASS weather channel: name and frequency change, the rest of its record stays" : "FAIL weather channel: \(String(describing: read)) changed \(changedBytes)")
+            if !wxOK { failures += 1 }
+
+            let flagged = UploadPlan.make(radio: original, working: special, base: original)
+            print(flagged.specialChanged == [1101] ? "PASS the plan flags the weather channel change, so it cannot be written yet" : "FAIL plan special changes: \(flagged.specialChanged)")
+            if flagged.specialChanged != [1101] { failures += 1 }
+
+            var scanEdge = original
+            let refused: Bool = {
+                do { try ChannelWriter.applySpecial(name: "X", frequencyHz: 146_000_000, to: 1000, in: &scanEdge); return false } catch { return true }
+            }()
+            print(refused ? "PASS a scan edge is refused: it is read only for now" : "FAIL a scan edge was accepted")
+            if !refused { failures += 1 }
+        } else {
+            print("SKIP special channel tests: no weather channel in this file")
+        }
+        if let call = (ChannelParser.regularCount..<(ChannelParser.regularCount + ChannelParser.specialLabels.count))
+            .first(where: { ChannelWriter.specialLabel($0) == "VHF Call (A)" }), original[ChannelParser.flagsOffset(call)] != 0xFF {
+            var special = original
+            try? ChannelWriter.applySpecial(name: "CALLTEST", frequencyHz: 146_520_000, to: call, in: &special)
+            let slot = ChannelWriter.nameSlot(call)
+            let nameText = ChannelParser.decodeName(special[ChannelParser.nameOffset(slot)..<(ChannelParser.nameOffset(slot) + 16)])
+            print(nameText == "CALLTEST" && slot == call + 5 ? "PASS call channel name is stored five slots on, as CHIRP does" : "FAIL call channel name: \(nameText) at slot \(slot)")
+            if !(nameText == "CALLTEST" && slot == call + 5) { failures += 1 }
+        } else {
+            print("SKIP call channel test: no FM call channel in this file")
+        }
+
         // Opening a file gives back the same image it was read from.
         do {
             let reread = try MCPFile.load(from: file)

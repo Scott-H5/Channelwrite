@@ -104,3 +104,12 @@ Choices made for the project and why. Newest first.
 - **Why:** this matches CHIRP's sequence, and a partial write is safer to stop than to continue.
 - **Decision:** after a write, the window reads the radio back and compares the written blocks. A mismatch or failure offers Plan Restore from the backup, never a write.
 - **Why:** the backup is the way back, and the operator should see that plan before anything is written.
+
+## Special channels, in the window (2026-12-28)
+
+- **Decision:** weather channels and analog (FM) call channels can be edited in the window, but only their name and frequency change. Their other fields stay as the radio has them.
+- **Why:** CHIRP locks the other fields for these channels, and the radio stores them in ways the app has not mapped.
+- **Decision:** scan edges, priority, and digital call channels are read only for now.
+- **Why:** digital call channels go with digital channels, and the scan edges and priority are not in use on this radio.
+- **Decision:** a plan with any special-channel change refuses to write.
+- **Why:** writing special channels is not built, so the change would be left out silently. The refusal says so.

@@ -173,6 +173,75 @@ enum ChannelWriter {
         }
     }
 
+    /// The label of a special channel, such as "WX1" or "VHF Call (A)". nil for regular memories,
+    /// and for the unused slots in the special list.
+    static func specialLabel(_ index: Int) -> String? {
+        let position = index - ChannelParser.regularCount
+        guard position >= 0, position < ChannelParser.specialLabels.count else { return nil }
+        return ChannelParser.specialLabels[position]
+    }
+
+    /// Special channels the app can change: the weather channels and the analog (FM) call channels.
+    /// Only their name and frequency are changed. The scan edges, priority, and digital call channels
+    /// are read only until digital channels and special-channel writing are added.
+    static func isSpecialEditable(_ index: Int) -> Bool {
+        guard let label = specialLabel(index) else { return false }
+        return label.hasPrefix("WX") || label.hasSuffix("Call (A)")
+    }
+
+    /// The slot that holds a channel's name. Call channels keep their names five slots further on,
+    /// as CHIRP's set_memory does.
+    static func nameSlot(_ index: Int) -> Int {
+        guard let label = specialLabel(index) else { return index }
+        return label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)") ? index + 5 : index
+    }
+
+    /// Changes the name and frequency of a special channel that `isSpecialEditable` allows. The rest
+    /// of its record, including its mode, offset, tone and skip, stays as the radio has it. Throws,
+    /// and changes nothing, if the values are refused.
+    static func applySpecial(name: String, frequencyHz: UInt32, to index: Int, in image: inout [UInt8]) throws {
+        guard isSpecialEditable(index) else {
+            throw Failure.notEditable("This channel can only be read for now.")
+        }
+        let flags = ChannelParser.flagsOffset(index)
+        let base = ChannelParser.memoryOffset(index)
+        let nameAt = ChannelParser.nameOffset(nameSlot(index))
+        guard nameAt + ChannelParser.nameSize <= image.count, base + ChannelParser.memorySize <= image.count else {
+            throw Failure.invalid("The memory image is too short.")
+        }
+        guard image[flags] != 0xFF else {
+            throw Failure.notEditable("This channel is empty.")
+        }
+        guard (100_000...470_000_000).contains(frequencyHz) else {
+            throw Failure.invalid("Frequency must be between 0.1 and 470 MHz.")
+        }
+        // The same tuning-step rule as regular memories: keep the stored step when it still fits.
+        let storedStep = Int(image[base + 8] & 0x0F)
+        let stepIndex: Int
+        if storedStep < tuningStepsKHz.count, stepReaches(frequencyHz, tuningStepsKHz[storedStep]) {
+            stepIndex = storedStep
+        } else if let found = tuningStepIndex(for: frequencyHz) {
+            stepIndex = found
+        } else {
+            throw Failure.invalid("Frequency is not on a tuning step the radio supports, such as 5 kHz or 6.25 kHz.")
+        }
+        let nameBytes = Array(name.utf8)
+        guard nameBytes.count <= ChannelParser.nameSize, nameBytes.allSatisfy({ $0 >= 0x20 && $0 <= 0x7E }) else {
+            throw Failure.invalid("Name must be up to 16 plain letters, digits or symbols.")
+        }
+
+        var out = image
+        writeLittleEndian32(&out, base, frequencyHz)
+        out[flags] = usedFlag(frequencyHz)
+        out[base + 8] = (out[base + 8] & 0xF0) | UInt8(stepIndex)
+        let currentName = ChannelParser.decodeName(out[nameAt..<(nameAt + ChannelParser.nameSize)])
+        if currentName != name {
+            let padded = nameBytes + [UInt8](repeating: 0x20, count: ChannelParser.nameSize - nameBytes.count)
+            out.replaceSubrange(nameAt..<(nameAt + ChannelParser.nameSize), with: padded)
+        }
+        image = out
+    }
+
     /// Writes `edit` into memory `index` of `image`. Throws, and changes nothing, if the
     /// memory cannot be edited or a value is not one the radio can store.
     static func apply(_ edit: Edit, to index: Int, in image: inout [UInt8]) throws {

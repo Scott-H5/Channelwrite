@@ -36,6 +36,9 @@ enum UploadPlan {
         /// Blocks where the radio changed a memory since the window last read it. Empty when
         /// there is no base. Writing would overwrite these changes.
         var changedSinceRead: [Int] = []
+        /// Special channels (weather and call channels) whose record, flags or name differ. The app
+        /// cannot write them yet, so any entry here stops the write.
+        var specialChanged: [Int] = []
     }
 
     /// Compares what the radio holds now (`radio`) with the working copy. `base` is the image the
@@ -43,6 +46,8 @@ enum UploadPlan {
     static func make(radio: [UInt8], working: [UInt8], base: [UInt8]?) -> Result {
         var result = Result()
         result.memories = memoryChanges(radio, working)
+        result.specialChanged = (ChannelParser.regularCount..<(ChannelParser.regularCount + ChannelParser.specialLabels.count))
+            .filter { !specialMatch(radio, working, $0) }
         result.unexpectedBytes = (0..<min(radio.count, working.count))
             .filter { radio[$0] != working[$0] && !isEditable($0) }
         // Sort each differing block by what kind of bytes differ in it.
@@ -97,6 +102,16 @@ enum UploadPlan {
         return changes
     }
 
+    /// True when a special channel's flags, record and name are the same bytes in both images.
+    private static func specialMatch(_ a: [UInt8], _ b: [UInt8], _ index: Int) -> Bool {
+        let flags = ChannelParser.flagsOffset(index)
+        let record = ChannelParser.memoryOffset(index)
+        let name = ChannelParser.nameOffset(ChannelWriter.nameSlot(index))
+        return a[flags..<(flags + 4)] == b[flags..<(flags + 4)]
+            && a[record..<(record + ChannelParser.memorySize)] == b[record..<(record + ChannelParser.memorySize)]
+            && a[name..<(name + ChannelParser.nameSize)] == b[name..<(name + ChannelParser.nameSize)]
+    }
+
     /// True when a memory's flags, record and name are the same bytes in both images.
     private static func memoryBytesMatch(_ a: [UInt8], _ b: [UInt8], _ index: Int) -> Bool {
         let flags = ChannelParser.flagsOffset(index)
@@ -133,6 +148,11 @@ enum UploadPlan {
     /// The plan as plain text, for the sheet. Every line can be read on its own by VoiceOver.
     static func text(_ result: Result) -> String {
         var lines: [String] = []
+        if !result.specialChanged.isEmpty {
+            lines.append("Cannot write yet: special channels \(list(result.specialChanged)) changed. "
+                + "This version cannot write special channels, so undo those changes before writing.")
+            lines.append("")
+        }
         if !result.changedSinceRead.isEmpty {
             lines.append("Warning: the radio changed a memory since this window read it, in blocks \(list(result.changedSinceRead)). "
                 + "Writing would overwrite that change. Read the radio again before writing.")

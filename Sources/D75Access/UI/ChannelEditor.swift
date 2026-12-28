@@ -43,15 +43,17 @@ final class ChannelEditor: NSObject {
 
     /// The editor for a channel that is already in the memory.
     convenience init(record: ChannelRecord, location: String) {
-        self.init(edit: ChannelWriter.Edit(record), location: location, title: "Edit memory \(record.index)")
+        // A special channel (weather or call channel) changes only its name and frequency.
+        self.init(edit: ChannelWriter.Edit(record), location: location, title: "Edit \(record.label)",
+                  locked: record.index >= ChannelParser.regularCount)
     }
 
     /// The editor for an empty memory, filled with the starting values.
     convenience init(newMemory index: Int) {
-        self.init(edit: ChannelWriter.blankEdit(), location: "", title: "New memory \(index)")
+        self.init(edit: ChannelWriter.blankEdit(), location: "", title: "New memory \(index)", locked: false)
     }
 
-    private init(edit: ChannelWriter.Edit, location: String, title: String) {
+    private init(edit: ChannelWriter.Edit, location: String, title: String, locked: Bool) {
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
                          styleMask: [.titled], backing: .buffered, defer: false)
         sheet.title = title
@@ -150,6 +152,14 @@ final class ChannelEditor: NSObject {
         // Tab moves through the fields in the order they appear, top to bottom, then to the
         // buttons. Recalculating the loop makes sure the order follows the grid, not the
         // order the views were created in.
+        if locked {
+            // Only the name and frequency of a special channel can change. The other controls are
+            // switched off, so their values cannot be changed by mistake.
+            let fixed: [NSControl] = [modePopUp, duplexPopUp, offsetField, toneModePopUp, tonePopUp, dtcsPopUp, crossPopUp, skipBox]
+            for control in fixed {
+                control.isEnabled = false
+            }
+        }
         sheet.initialFirstResponder = nameField
         sheet.recalculateKeyViewLoop()
     }

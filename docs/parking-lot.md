@@ -58,7 +58,12 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Wanted:** read, edit and write DV and DR memories, including their call-sign fields.
 - **Why it waits:** the call-sign fields are not mapped, so a plan containing a digital memory is refused. The write would otherwise leave those fields behind.
 
-## Upload: special channels
+## Upload: special channels (partly done 2026-12-28)
+
+- **Done:** the weather channels (WX1 to WX10) and the analog call channels can be edited in the window, name and frequency only. Scan edges, priority and digital call channels are read only. A plan with any special-channel change refuses to write.
+- **Still to do:** write those changes to the radio (item 5 of the plan), and then the scan edges and priority once they are in use. The DV call channels wait for digital channels.
+
+### Original notes
 
 - **Wanted:** edit and write the weather and call channels.
 - **Why it waits:** the window cannot edit them yet, and they have fields the editor does not show.

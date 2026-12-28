@@ -53,7 +53,8 @@ enum WriteTest {
             let plan = UploadPlan.make(radio: before, working: working, base: before)
             print(UploadPlan.text(plan))
             guard plan.memories == memories.map({ UploadPlan.MemoryChange(index: $0, kind: "changed") }),
-                  plan.refusedBlocks.isEmpty, plan.changedSinceRead.isEmpty, !plan.blocks.isEmpty else {
+                  plan.refusedBlocks.isEmpty, plan.changedSinceRead.isEmpty, plan.specialChanged.isEmpty,
+                  !plan.blocks.isEmpty else {
                 print("Stopped: the plan is not exactly the renamed memories. Nothing was written.")
                 return 1
             }
