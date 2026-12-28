@@ -38,10 +38,10 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 
 - The editor has a Location field, saved in the `.locations.json` file beside the image. The radio is not changed.
 
-## Keyboard navigation in the editor
+## Keyboard navigation in the editor (done 2026-12-28)
 
 - **Wanted:** Tab and Shift-Tab move through every field and option in the editor in a clear order, and the popups respond to the keyboard as a VoiceOver user expects.
-- **Why it waits:** the editor works with the mouse and VoiceOver today. Tab order and popup keys need a check with VoiceOver on each control, so they come after the core work.
+- **Done:** tested by Scott with VoiceOver. Tab and Shift-Tab move between fields, and the popups open from the keyboard.
 
 ## Standard editing commands in text fields
 
