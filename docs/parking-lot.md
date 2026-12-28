@@ -43,10 +43,10 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Wanted:** Tab and Shift-Tab move through every field and option in the editor in a clear order, and the popups respond to the keyboard as a VoiceOver user expects.
 - **Done:** tested by Scott with VoiceOver. Tab and Shift-Tab move between fields, and the popups open from the keyboard.
 
-## Standard editing commands in text fields
+## Standard editing commands in text fields (done 2026-12-28)
 
 - **Wanted:** Command-A to select all, plus Command-C, Command-V, Command-X, Command-Z and the usual arrow and Home/End movement in every text field, including the name, frequency and offset fields and the import and add-memory prompts.
-- **Why it waits:** the Edit menu is not in the app yet. Adding a standard Edit menu, with its key equivalents, is one change that covers every field, so it goes in with the menu bar work (see "Keyboard shortcuts and menu").
+- **Done:** the Edit menu has these commands with their keys. Scott tested them in the text fields and they work.
 
 ## Upload: settings
 
