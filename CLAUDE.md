@@ -48,6 +48,8 @@ Last updated: 2026-12-27
 - Read-only radio check: `.build/debug/D75Access --probe /dev/cu.usbmodemXXXX`
 - Channel parser: `Sources/D75Access/Image/ChannelParser.swift` (checked with `--channels <file.d75>` against CHIRP's `get_memory`)
 - Window: `Sources/D75Access/UI/MainWindowController.swift`; shared download: `Sources/D75Access/Radio/RadioDownloader.swift`
+- Channel writer (edits, analog memories only): `Sources/D75Access/Image/ChannelWriter.swift`; editor sheet: `Sources/D75Access/UI/ChannelEditor.swift`
+- Edit check (writer tests, from Terminal): `.build/debug/D75Access --edit-check <file.d75>` saves a sample edit beside the file
 - Serial wrapper: `Sources/D75Access/Serial/SerialPort.swift`; ID handshake: `Sources/D75Access/Radio/RadioSession.swift`
 
 ## Working notes

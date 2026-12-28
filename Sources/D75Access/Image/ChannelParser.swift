@@ -83,6 +83,14 @@ enum ChannelParser {
         return labels
     }()
 
+    /// Byte offsets of one regular memory's flags, record and name. Shared by the
+    /// reader and the writer so both use the same layout.
+    static func flagsOffset(_ index: Int) -> Int { flagsOffset + index * 4 }
+    static func memoryOffset(_ index: Int) -> Int {
+        memoryGroupsOffset + (index / 6) * memoryGroupSize + (index % 6) * memorySize
+    }
+    static func nameOffset(_ index: Int) -> Int { namesOffset + index * nameSize }
+
     /// Returns the used channels in order: regular memories first, then special channels.
     /// Empty ones are left out, so the list stays short.
     static func channels(from image: [UInt8]) -> [ChannelRecord] {
@@ -103,8 +111,8 @@ enum ChannelParser {
     }
 
     private static func decode(index: Int, label: String, image: [UInt8]) -> ChannelRecord? {
-        let flags = flagsOffset + index * 4
-        let base = memoryGroupsOffset + (index / 6) * memoryGroupSize + (index % 6) * memorySize
+        let flags = flagsOffset(index)
+        let base = memoryOffset(index)
         // Call channels keep their names five slots further on, as CHIRP's set_memory does.
         let nameSlot = label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)") ? index + 5 : index
         let nameStart = namesOffset + nameSlot * nameSize

@@ -3,6 +3,7 @@
 // so every column has a label and every control is reachable by keyboard.
 
 import AppKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class MainWindowController: NSWindowController {
@@ -12,6 +13,11 @@ final class MainWindowController: NSWindowController {
     // Internal, not private, so the --table-check command can read the table.
     let tableView = ChannelTableView()
     private(set) var channels: [ChannelRecord] = []
+    // The image the table shows: the radio's image after a download, plus any edits made in
+    // this window. Edits stay here until the user saves a copy. The radio is never written.
+    private var image: [UInt8]?
+    private let editButton = NSButton(title: "Edit Channel…", target: nil, action: nil)
+    private let saveCopyButton = NSButton(title: "Save a Copy…", target: nil, action: nil)
 
     convenience init() {
         let window = NSWindow(
@@ -43,7 +49,14 @@ final class MainWindowController: NSWindowController {
         statusLabel.lineBreakMode = .byWordWrapping
         statusLabel.maximumNumberOfLines = 0
 
-        let top = NSStackView(views: [portLabel, portPopUp, downloadButton])
+        editButton.target = self
+        editButton.action = #selector(editPressed)
+        editButton.setAccessibilityHelp("Changes the selected memory in this window. The radio is not changed.")
+        saveCopyButton.target = self
+        saveCopyButton.action = #selector(saveCopyPressed)
+        saveCopyButton.setAccessibilityHelp("Saves the channels, with your edits, to a new file. The radio is not changed.")
+
+        let top = NSStackView(views: [portLabel, portPopUp, downloadButton, editButton, saveCopyButton])
         top.orientation = .horizontal
         top.spacing = 8
 
@@ -67,6 +80,9 @@ final class MainWindowController: NSWindowController {
         tableView.usesAlternatingRowBackgroundColors = true
         tableView.allowsMultipleSelection = false
         tableView.setAccessibilityLabel("Memory channels")
+        // Double-clicking a row edits it, as the Edit button does.
+        tableView.target = self
+        tableView.doubleAction = #selector(editPressed)
 
         let scroll = NSScrollView()
         scroll.documentView = tableView
@@ -100,10 +116,23 @@ final class MainWindowController: NSWindowController {
         window.makeFirstResponder(downloadButton)
     }
 
-    /// Shows the given channels in the table. Used by the download and the table check.
+    /// Shows the given channels in the table. Used by the table check.
     func show(channels: [ChannelRecord]) {
         self.channels = channels
         tableView.reloadData()
+    }
+
+    /// Shows the working image in the table, and updates the buttons.
+    private func showImage() {
+        guard let image else { return }
+        show(channels: ChannelParser.channels(from: image))
+        updateButtons()
+    }
+
+    /// Edit needs a memory picked and an image loaded. Save a Copy needs an image.
+    private func updateButtons() {
+        editButton.isEnabled = image != nil && tableView.selectedRow >= 0
+        saveCopyButton.isEnabled = image != nil
     }
 
     /// Fills the port picker with the radio's serial ports.
@@ -132,13 +161,71 @@ final class MainWindowController: NSWindowController {
                         }
                     }
                 }.value
-                self.show(channels: ChannelParser.channels(from: result.image))
+                self.image = result.image
+                self.showImage()
                 let backup = result.backupPath.map { "Backup saved to \($0)." } ?? ""
                 self.finish("Read \(result.identity.model). \(self.channels.count) used channels. \(backup)")
             } catch {
                 self.finish("Download failed: \(error)")
             }
         }
+    }
+
+    /// Opens the editor for the selected memory. Only regular memories can be edited for now.
+    @objc private func editPressed() {
+        let row = tableView.selectedRow
+        guard image != nil, row >= 0, row < channels.count else {
+            setStatus("Choose a memory in the table first.")
+            return
+        }
+        let record = channels[row]
+        guard record.index < ChannelParser.regularCount else {
+            setStatus("Special channels can't be edited yet.")
+            return
+        }
+        guard let window else { return }
+        let editor = ChannelEditor(record: record)
+        editor.onSave = { [weak self] edit in
+            guard let self, var working = self.image else { return }
+            // ChannelWriter throws, and changes nothing, if the edit is not one the radio can store.
+            try ChannelWriter.apply(edit, to: record.index, in: &working)
+            self.image = working
+            self.showImage()
+            self.setStatus("Memory \(record.index) changed in this window. The radio is unchanged. Save a copy to keep the edits.")
+        }
+        editor.present(on: window)
+    }
+
+    /// Saves the working image to a new file. The panel will not replace an existing file.
+    @objc private func saveCopyPressed() {
+        guard let image, let window else { return }
+        let panel = NSSavePanel()
+        // No file type is set on the panel, so it does not add an extension of its own.
+        // The app makes sure the name ends in one ".d75" when it saves.
+        panel.nameFieldStringValue = "d75-edited"
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            let path = MainWindowController.d75Path(url.path)
+            do {
+                try MCPFile.save(image: image, to: path)
+                self.setStatus("Saved a copy to \(path). The radio is unchanged.")
+            } catch {
+                self.setStatus("Could not save the copy: \(error)")
+            }
+        }
+    }
+
+    /// Makes the path end in exactly one ".d75": "name", "name.d75" and "name.d75.d75"
+    /// all become "name.d75". ".d75" is four characters, so each repeat removes four.
+    static func d75Path(_ path: String) -> String {
+        var result = path
+        while result.hasSuffix(".d75.d75") {
+            result.removeLast(4)
+        }
+        if !result.hasSuffix(".d75") {
+            result += ".d75"
+        }
+        return result
     }
 
     private func finish(_ message: String) {
@@ -157,6 +244,10 @@ final class MainWindowController: NSWindowController {
 extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     func numberOfRows(in tableView: NSTableView) -> Int {
         channels.count
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateButtons()
     }
 
     // Each cell is an NSTableCellView holding one text field, the same shape Clearcopy's log

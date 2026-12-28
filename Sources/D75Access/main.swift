@@ -3,6 +3,7 @@
 //   --download <port> <file.d75>    read the memory image into a new file
 //   --channels <file.d75>           print the used channels, for checking against CHIRP
 //   --table-check <file.d75>        check the channel table without opening a window
+//   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
 // With no flags, the app opens its window.
 import AppKit
 
@@ -30,6 +31,13 @@ if let flag = arguments.firstIndex(of: "--channels") {
     exit(Probe.channels(file: arguments[flag + 1]))
 }
 
+if let flag = arguments.firstIndex(of: "--edit-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --edit-check file.d75\n", stderr)
+        exit(2)
+    }
+    exit(Probe.editCheck(file: arguments[flag + 1]))
+}
 if let flag = arguments.firstIndex(of: "--table-check") {
     guard flag + 1 < arguments.count else {
         fputs("Usage: D75Access --table-check file.d75\n", stderr)
