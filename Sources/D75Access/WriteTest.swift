@@ -3,7 +3,8 @@
 //
 // It does this, in order, and stops at the first failure:
 //   1. reads the radio and saves a backup;
-//   2. renames the first N analog memories (TESTM1, TESTM2, ...) in a copy;
+//   2. renames the first N analog memories (TESTM1, TESTM2, ...) and, for Tone memories,
+//      sets the repeater tone to 100.0 Hz, in a copy;
 //   3. plans the write, and refuses unless the plan is exactly those N memories, changed;
 //   4. writes the planned blocks, then reads the radio back and compares;
 //   5. restores the original names from the backup, writes them, and reads back again.
@@ -41,6 +42,9 @@ enum WriteTest {
             for (number, channel) in targets.enumerated() {
                 var edit = ChannelWriter.Edit(channel)
                 edit.name = "TESTM\(number + 1)"
+                // A tone change moves the memory's record as well as its name, so the write
+                // covers the record's blocks too. 100.0 Hz is in the radio's tone list.
+                if channel.toneMode == "Tone" { edit.toneHz = 100.0 }
                 try ChannelWriter.apply(edit, to: channel.index, in: &working)
             }
             let memories = targets.map(\.index)
