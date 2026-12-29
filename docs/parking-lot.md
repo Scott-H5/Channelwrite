@@ -54,15 +54,19 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Wanted:** write radio settings (the menus) from the app, with the same plan, backup, read-back and restore steps as channels.
 - **Why it waits:** settings are not mapped. The plan treats their blocks as radio-only, and the radio changes some of that data itself between reads (blocks 1236, 1237, 1238, 1242). Each setting needs its byte mapped and tested on the radio, one at a time.
 
-## Upload: digital memories
+## Upload: digital memories (built 2026-12-28, radio test not yet run)
 
-- **Wanted:** read, edit and write DV and DR memories, including their call-sign fields.
-- **Why it waits:** the call-sign fields are not mapped, so a plan containing a digital memory is refused. The write would otherwise leave those fields behind.
+- **Done:** DV and DR memories are read with their call signs (UR, RPT1, RPT2) and DV code. The editor edits them: mode DV or DR, the call signs and the DV code (0 to 99). Their tone controls are turned off. Moves carry the call signs with the memory. The plan and the write treat the record like any other memory.
+- **Checked:** the edit checks pass, and CHIRP reads back the same call signs and codes that the app reads from a CHIRP-written file. The byte offsets were confirmed against CHIRP's own record.
+- **Radio test (2026-12-29, passed):** `--digital-test <port> --memory 1 --yes` wrote memory 1 as DV (blocks 64 and 256), read it back (UR CQCQCQ, DV code 1), and restored it from the backup, which matched. The first try stopped at block 64 because the radio confirmed late, so writes now wait 1 s for each confirmation (reads still wait 0.25 s). The DV code range 0 to 99 is still unconfirmed.
 
-## Upload: special channels (partly done 2026-12-28)
+## Upload: special channels (writing built 2026-12-29, radio test passed for WX and FM call channels)
 
-- **Done:** the weather channels (WX1 to WX10) and the analog call channels can be edited in the window, name and frequency only. Scan edges, priority and digital call channels are read only. A plan with any special-channel change refuses to write.
-- **Still to do:** write those changes to the radio (item 5 of the plan), and then the scan edges and priority once they are in use. The DV call channels wait for digital channels.
+- **Done:** the weather channels (WX1 to WX10), the analog call channels (VHF, 220M, UHF Call (A)) and the DV call channels (VHF, 220M, UHF Call (D)) can be edited in the window. Name and frequency change for all of them; a DV call channel also takes its UR, RPT1 and RPT2 call signs and its DV code (0 to 99, as CHIRP validates). A plan lists them and writes only their blocks. Scan edges and priority are still read only.
+- **Radio test:** passed for WX1, VHF Call (A) and VHF Call (D) (2026-12-29, `--special-test`). VHF Call (D) was written as DVCALL with UR CQCQCQ and DV code 5, read back, and restored from the backup, which matched. The success line of the test names only WX1 and Call (A), but its check covered Call (D) too.
+- **Radio test, 220M (2026-12-29, passed):** the same test also wrote 220M Call (A) (220TEST at 223.510 MHz) and 220M Call (D) (220DV at 223.010 MHz, DV code 5) in blocks 49, 252, 253, 324 and 327. Both read back and were restored from the backup, which matched.
+- **Radio test, UHF (2026-12-29, passed):** the same test also wrote UHF Call (A) (UHFTEST at 448.580 MHz) and UHF Call (D) (UHFDV at 440.010 MHz, DV code 5). Both read back and were restored from the backup, which matched. All seven call channels and WX1 are now covered.
+- **Still to do:** the window test of the DV call channel editing. Then the scan edges and priority once they are in use.
 
 ### Original notes
 

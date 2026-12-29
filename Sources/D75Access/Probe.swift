@@ -57,7 +57,9 @@ extension Probe {
                 c.dtcsCode.map { String($0) } ?? "-",
                 c.crossMode,
             ].joined(separator: "\t")
-            print("\(c.index)\t\(c.name)\t\(c.frequencyHz)\t\(c.offsetHz)\t\(c.mode)\t\(c.duplex)\t\(c.skip ? "S" : "")\t\(tones)")
+            // Digital memories add their call signs and DV code after the tones, so they can be checked against CHIRP.
+            let digital = c.digital.map { "\t\($0.urCall)\t\($0.rpt1Call)\t\($0.rpt2Call)\t\($0.dvCode)" } ?? ""
+            print("\(c.index)\t\(c.name)\t\(c.frequencyHz)\t\(c.offsetHz)\t\(c.mode)\t\(c.duplex)\t\(c.skip ? "S" : "")\t\(tones)\(digital)")
         }
         return 0
     }
@@ -254,5 +256,43 @@ extension Probe {
         }
         print(FileManager.default.fileExists(atPath: path) ? "FAIL file is still in place" : "PASS file moved to the Trash")
         return FileManager.default.fileExists(atPath: path) ? 1 : 0
+    }
+}
+
+extension Probe {
+    /// Runs the digital write test on one analog memory (see WriteTest.runDigital). Writes to the radio.
+    @MainActor
+    static func digitalTest(path: String, memory: Int) -> Int32 {
+        WriteTest.runDigital(path: path, memory: memory)
+    }
+}
+
+extension Probe {
+    /// Runs the special-channel write test (see WriteTest.runSpecial). Writes to the radio.
+    @MainActor
+    static func specialTest(path: String) -> Int32 {
+        WriteTest.runSpecial(path: path)
+    }
+}
+
+extension Probe {
+    /// Opens the editor for a DV call channel and a DV regular memory from a file, and prints which
+    /// call-sign fields are turned on. Nothing is saved.
+    @MainActor
+    static func editorFieldCheck(file: String) -> Int32 {
+        guard let data = FileManager.default.contents(atPath: file), data.count > MCPFile.header.count else {
+            fputs("Could not read \(file)\n", stderr)
+            return 1
+        }
+        let image = [UInt8](data.dropFirst(MCPFile.header.count))
+        let channels = ChannelParser.channels(from: image)
+        for index in [1132, 1133, 1134, 1135, 1136] {
+            guard let record = channels.first(where: { $0.index == index }) else { continue }
+            let editor = ChannelEditor(record: record, location: "")
+            let states = editor.callFieldsEnabled
+            print("\(record.label): \(states.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value ? "on" : "off")" }.joined(separator: ", "))")
+            print("  call-sign rows shown: \(editor.callRowsShown)")
+        }
+        return 0
     }
 }

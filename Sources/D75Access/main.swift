@@ -6,6 +6,8 @@
 //   --trash-check <file>            move one throwaway file to the Trash, the way Delete does
 //   --backup-check <file.d75>       check the backup list, copy and import in a scratch folder
 //   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
+//   --special-test <port> --yes  WRITES to the radio: changes WX1 and VHF Call (A), reads back, restores
+//   --digital-test <port> --memory N --yes  WRITES to the radio: makes one analog memory DV, reads back, restores it
 //   --write-test <port> --yes [--memories N | --pick 1,7]  WRITES to the radio: renames memories, then restores them
 //   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
 //   --import <image> <csv> <new.d75>  store a CHIRP-layout CSV into a copy of an image, and save it
@@ -51,6 +53,33 @@ if let flag = arguments.firstIndex(of: "--import") {
     exit(Probe.importFile(image: arguments[flag + 1], csv: arguments[flag + 2], output: arguments[flag + 3]))
 }
 // Writes to the radio. Runs only when --yes is given too, so it cannot start by accident.
+if let flag = arguments.firstIndex(of: "--editor-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --editor-check file.d75\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.editorFieldCheck(file: arguments[flag + 1]) })
+}
+if let flag = arguments.firstIndex(of: "--special-test") {
+    // Changes WX1's name and VHF Call (A)'s name and frequency, writes, reads back, and restores them.
+    guard flag + 1 < arguments.count, arguments.contains("--yes") else {
+        fputs("Usage: D75Access --special-test /dev/cu.usbmodemXXXX --yes\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.specialTest(path: arguments[flag + 1]) })
+}
+if let flag = arguments.firstIndex(of: "--digital-test") {
+    // Changes one analog memory to DV with test call signs, writes, reads back, and restores it.
+    guard flag + 1 < arguments.count, arguments.contains("--yes") else {
+        fputs("Usage: D75Access --digital-test /dev/cu.usbmodemXXXX --memory N --yes\n", stderr)
+        exit(2)
+    }
+    var memory = 1
+    if let n = arguments.firstIndex(of: "--memory"), n + 1 < arguments.count, let value = Int(arguments[n + 1]) {
+        memory = value
+    }
+    exit(MainActor.assumeIsolated { Probe.digitalTest(path: arguments[flag + 1], memory: memory) })
+}
 if let flag = arguments.firstIndex(of: "--write-test") {
     guard flag + 1 < arguments.count, arguments.contains("--yes") else {
         fputs("Usage: D75Access --write-test /dev/cu.usbmodemXXXX --yes\n", stderr)

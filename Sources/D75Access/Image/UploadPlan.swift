@@ -36,8 +36,8 @@ enum UploadPlan {
         /// Blocks where the radio changed a memory since the window last read it. Empty when
         /// there is no base. Writing would overwrite these changes.
         var changedSinceRead: [Int] = []
-        /// Special channels (weather and call channels) whose record, flags or name differ. The app
-        /// cannot write them yet, so any entry here stops the write.
+        /// Special channels (weather and call channels) whose flag, frequency or name differ. The app
+        /// writes the weather and analog call channels this way. Any other special channel stops the write.
         var specialChanged: [Int] = []
     }
 
@@ -122,10 +122,33 @@ enum UploadPlan {
             && a[name..<(name + ChannelParser.nameSize)] == b[name..<(name + ChannelParser.nameSize)]
     }
 
-    /// True for bytes the app edits: the flags and names of the regular memories, and the
-    /// 40-byte records of the memory groups. Anything else (settings, special channels, the
-    /// group names) is not edited, so a change there is unexpected.
+    /// The bytes of the special channels the app can write (see ChannelWriter.applySpecial): each
+    /// one's band flag, its frequency and tuning step, and its name. Built once, because the plan
+    /// asks about every byte in the image.
+    static let specialEditableBytes: Set<Int> = {
+        var bytes = Set<Int>()
+        for index in ChannelParser.regularCount..<(ChannelParser.regularCount + ChannelParser.specialLabels.count)
+        where ChannelWriter.isSpecialEditable(index) {
+            bytes.insert(ChannelParser.flagsOffset(index))
+            let record = ChannelParser.memoryOffset(index)
+            bytes.formUnion([record, record + 1, record + 2, record + 3, record + 8])
+            let name = ChannelParser.nameOffset(ChannelWriter.nameSlot(index))
+            bytes.formUnion(name..<(name + ChannelParser.nameSize))
+            // A DV call channel's call signs and DV code (bytes 15-39 of its record).
+            if ChannelWriter.isDigitalCall(index) {
+                bytes.formUnion((record + 15)..<(record + ChannelParser.memorySize))
+            }
+        }
+        return bytes
+    }()
+
+    /// True for bytes the app edits: the flags and names of the regular memories, the 40-byte
+    /// records of the memory groups, and the bytes of the special channels the app can write.
+    /// Anything else (settings, the other special channels, the group names) is not edited, so a change there is unexpected.
     static func isEditable(_ offset: Int) -> Bool {
+        if specialEditableBytes.contains(offset) {
+            return true
+        }
         if (ChannelParser.flagsOffset(0)..<ChannelParser.flagsOffset(ChannelParser.regularCount)).contains(offset) {
             return true
         }
@@ -148,9 +171,13 @@ enum UploadPlan {
     /// The plan as plain text, for the sheet. Every line can be read on its own by VoiceOver.
     static func text(_ result: Result) -> String {
         var lines: [String] = []
-        if !result.specialChanged.isEmpty {
-            lines.append("Cannot write yet: special channels \(list(result.specialChanged)) changed. "
-                + "This version cannot write special channels, so undo those changes before writing.")
+        let unwritable = result.specialChanged.filter { !ChannelWriter.isSpecialEditable($0) }
+        if !unwritable.isEmpty {
+            lines.append("Cannot write yet: special channels \(list(unwritable)) changed. "
+                + "Only the weather and analog call channels can be written, so undo those changes before writing.")
+            lines.append("")
+        } else if !result.specialChanged.isEmpty {
+            lines.append("Special channels changed: \(list(result.specialChanged)). Only their name and frequency are written.")
             lines.append("")
         }
         if !result.changedSinceRead.isEmpty {

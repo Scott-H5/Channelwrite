@@ -6,15 +6,17 @@
 // and leave every other bit as the radio had it. The radio may use those bits for
 // settings we have not mapped yet, so keeping them is the safer choice.
 //
-// Analog memories, including split ones, can be edited. Digital, weather and call
-// channels have fields the editor does not show yet, so they are refused rather than
-// half-written.
+// Analog and digital memories, including split ones, can be edited. Weather and call
+// channels have fields the editor does not show yet, so only their name and frequency
+// change, and the rest of the record is left as it was.
 
 import Foundation
 
 enum ChannelWriter {
-    /// Analog modes the editor offers. DV and DR have extra fields (call signs) not handled yet.
+    /// Analog modes the editor offers.
     static let editableModes = ["FM", "AM", "LSB", "USB", "CW", "NFM"]
+    /// Digital modes: DV, and DR (repeater mode), which the radio stores as mode 7.
+    static let digitalModes = ["DV", "DR"]
     /// Tone modes in the order the editor offers them. "" means no tone.
     static let toneModes = ["", "Tone", "TSQL", "DTCS", "Cross"]
 
@@ -30,9 +32,11 @@ enum ChannelWriter {
         var toneHz: Double      // Tone, and Cross (repeater tone); TSQL (squelch tone)
         var dtcsCode: Int       // DTCS, and Cross
         var crossMode: String   // Cross only, one of ChannelParser.crossModes
+        var digital: DigitalFields?  // call signs and DV code, for DV and DR only
 
         /// The edit that keeps a channel exactly as it is. Writing it changes nothing.
         init(_ record: ChannelRecord) {
+            digital = record.digital
             name = record.name
             frequencyHz = record.frequencyHz
             mode = record.mode
@@ -47,7 +51,9 @@ enum ChannelWriter {
         }
 
         init(name: String, frequencyHz: UInt32, mode: String, duplex: String, offsetHz: UInt32,
-             skip: Bool, toneMode: String, toneHz: Double, dtcsCode: Int, crossMode: String) {
+             skip: Bool, toneMode: String, toneHz: Double, dtcsCode: Int, crossMode: String,
+             digital: DigitalFields? = nil) {
+            self.digital = digital
             self.name = name
             self.frequencyHz = frequencyHz
             self.mode = mode
@@ -140,8 +146,9 @@ enum ChannelWriter {
 
     /// Swaps memories `a` and `b`, with their flags (lockout and group), records and names,
     /// so a channel moves to its new number and keeps everything it had. Swapping with an
-    /// empty memory moves the channel into that memory. Throws, and changes nothing, if
-    /// either memory is digital: their call-sign data is not mapped, so it would stay behind.
+    /// empty memory moves the channel into that memory. Throws, and changes nothing, if a
+    /// memory number is outside the regular memories. A digital memory moves with its call signs,
+    /// because the whole record moves.
     static func swap(_ a: Int, _ b: Int, in image: inout [UInt8]) throws {
         guard a != b, (0..<ChannelParser.regularCount).contains(a), (0..<ChannelParser.regularCount).contains(b) else {
             throw Failure.notEditable("Only regular memories can be moved.")
@@ -151,12 +158,6 @@ enum ChannelWriter {
             let base = ChannelParser.memoryOffset(index)
             guard flags + 4 <= image.count, base + ChannelParser.memorySize <= image.count else {
                 throw Failure.invalid("The memory image is too short.")
-            }
-            if image[flags] != 0xFF {
-                let mode = Int((image[base + 9] >> 4) & 0x07)
-                guard mode < ChannelParser.modes.count, editableModes.contains(ChannelParser.modes[mode]) else {
-                    throw Failure.notEditable("Digital memories can't be moved yet, because their call-sign data is not mapped.")
-                }
             }
         }
         var out = image
@@ -181,12 +182,17 @@ enum ChannelWriter {
         return ChannelParser.specialLabels[position]
     }
 
-    /// Special channels the app can change: the weather channels and the analog (FM) call channels.
-    /// Only their name and frequency are changed. The scan edges, priority, and digital call channels
-    /// are read only until digital channels and special-channel writing are added.
+    /// Special channels the app can change: the weather channels, the analog (FM) call channels, and
+    /// the DV call channels. Their name and frequency change; a DV call channel also has its call
+    /// signs and DV code. The scan edges and priority are read only.
     static func isSpecialEditable(_ index: Int) -> Bool {
         guard let label = specialLabel(index) else { return false }
-        return label.hasPrefix("WX") || label.hasSuffix("Call (A)")
+        return label.hasPrefix("WX") || label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)")
+    }
+
+    /// True for the DV call channels, whose call signs and DV code the app can change.
+    static func isDigitalCall(_ index: Int) -> Bool {
+        specialLabel(index)?.hasSuffix("Call (D)") ?? false
     }
 
     /// The slot that holds a channel's name. Call channels keep their names five slots further on,
@@ -196,12 +202,27 @@ enum ChannelWriter {
         return label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)") ? index + 5 : index
     }
 
-    /// Changes the name and frequency of a special channel that `isSpecialEditable` allows. The rest
-    /// of its record, including its mode, offset, tone and skip, stays as the radio has it. Throws,
-    /// and changes nothing, if the values are refused.
-    static func applySpecial(name: String, frequencyHz: UInt32, to index: Int, in image: inout [UInt8]) throws {
+    /// Changes the name and frequency of a special channel that `isSpecialEditable` allows, and for
+    /// a DV call channel its call signs and DV code too. The rest of its record, including its mode,
+    /// offset, tone and skip, stays as the radio has it. Throws, and changes nothing, if the values
+    /// are refused.
+    static func applySpecial(name: String, frequencyHz: UInt32, digital: DigitalFields? = nil,
+                             to index: Int, in image: inout [UInt8]) throws {
         guard isSpecialEditable(index) else {
             throw Failure.notEditable("This channel can only be read for now.")
+        }
+        if let fields = digital {
+            guard isDigitalCall(index) else {
+                throw Failure.invalid("Only the DV call channels have call signs.")
+            }
+            for call in [fields.urCall, fields.rpt1Call, fields.rpt2Call] {
+                guard call.utf8.count <= 8, call.utf8.allSatisfy({ $0 >= 0x20 && $0 <= 0x7E }) else {
+                    throw Failure.invalid("Call signs must be up to 8 plain letters, digits or symbols.")
+                }
+            }
+            guard (0...99).contains(fields.dvCode) else {
+                throw Failure.invalid("The DV code must be from 0 to 99.")
+            }
         }
         let flags = ChannelParser.flagsOffset(index)
         let base = ChannelParser.memoryOffset(index)
@@ -239,6 +260,13 @@ enum ChannelWriter {
             let padded = nameBytes + [UInt8](repeating: 0x20, count: ChannelParser.nameSize - nameBytes.count)
             out.replaceSubrange(nameAt..<(nameAt + ChannelParser.nameSize), with: padded)
         }
+        if let fields = digital {
+            let base = ChannelParser.memoryOffset(index)
+            writeCall(&out, at: base + 15, before: image, new: fields.urCall)
+            writeCall(&out, at: base + 23, before: image, new: fields.rpt1Call)
+            writeCall(&out, at: base + 31, before: image, new: fields.rpt2Call)
+            out[base + 39] = (out[base + 39] & 0x80) | UInt8(fields.dvCode)
+        }
         image = out
     }
 
@@ -258,14 +286,29 @@ enum ChannelWriter {
             throw Failure.notEditable("Memory \(index) is empty.")
         }
 
-        // Refuse what we cannot show: a digital or split memory, now or after the edit.
+        // A mode number the app does not know cannot be shown, so the memory is refused.
         let currentMode = Int((image[base + 9] >> 4) & 0x07)
-        guard currentMode < ChannelParser.modes.count,
-              editableModes.contains(ChannelParser.modes[currentMode]) else {
-            throw Failure.notEditable("Digital memories can't be edited yet.")
+        guard currentMode < ChannelParser.modes.count else {
+            throw Failure.notEditable("This memory has a mode the app does not know, so it cannot be edited.")
         }
-        guard editableModes.contains(edit.mode), let modeIndex = ChannelParser.modes.firstIndex(of: edit.mode) else {
-            throw Failure.invalid("Choose an analog mode.")
+        let isDigital = digitalModes.contains(edit.mode)
+        guard isDigital || editableModes.contains(edit.mode),
+              let modeIndex = ChannelParser.modes.firstIndex(of: edit.mode) else {
+            throw Failure.invalid("Choose a mode from the list.")
+        }
+        // A digital memory needs its call signs and DV code. They are checked before anything is written.
+        if isDigital {
+            guard let fields = edit.digital else {
+                throw Failure.invalid("Enter the call signs for this digital memory.")
+            }
+            for call in [fields.urCall, fields.rpt1Call, fields.rpt2Call] {
+                guard call.utf8.count <= 8, call.utf8.allSatisfy({ $0 >= 0x20 && $0 <= 0x7E }) else {
+                    throw Failure.invalid("Call signs must be up to 8 plain letters, digits or symbols.")
+                }
+            }
+            guard (0...99).contains(fields.dvCode) else {
+                throw Failure.invalid("The DV code must be from 0 to 99.")
+            }
         }
 
         // Frequency: the radio stores it in Hz. It must sit on one of the radio's tuning
@@ -314,22 +357,29 @@ enum ChannelWriter {
             throw Failure.invalid("Name must be up to 16 plain letters, digits or symbols.")
         }
 
-        // Tones: only values from the radio's own tables can be stored.
-        guard let toneIndex = ChannelParser.tones.firstIndex(of: edit.toneHz) else {
-            throw Failure.invalid("Choose a tone from the list.")
-        }
-        guard let dtcsIndex = ChannelParser.dtcsCodes.firstIndex(of: edit.dtcsCode) else {
-            throw Failure.invalid("Choose a DTCS code from the list.")
-        }
-        guard edit.toneMode == "" || toneModes.contains(edit.toneMode) else {
-            throw Failure.invalid("Choose a tone mode from the list.")
-        }
+        // Tones: only values from the radio's own tables can be stored. A digital memory has
+        // no tone of its own in the editor, so its tone bytes are left as they are.
+        var toneIndex = 0
+        var dtcsIndex = 0
         var crossIndex = 0
-        if edit.toneMode == "Cross" {
-            guard let found = ChannelParser.crossModes.firstIndex(of: edit.crossMode) else {
-                throw Failure.invalid("Choose a cross mode from the list.")
+        if !isDigital {
+            guard let tone = ChannelParser.tones.firstIndex(of: edit.toneHz) else {
+                throw Failure.invalid("Choose a tone from the list.")
             }
-            crossIndex = found
+            guard let dtcs = ChannelParser.dtcsCodes.firstIndex(of: edit.dtcsCode) else {
+                throw Failure.invalid("Choose a DTCS code from the list.")
+            }
+            guard edit.toneMode == "" || toneModes.contains(edit.toneMode) else {
+                throw Failure.invalid("Choose a tone mode from the list.")
+            }
+            toneIndex = tone
+            dtcsIndex = dtcs
+            if edit.toneMode == "Cross" {
+                guard let found = ChannelParser.crossModes.firstIndex(of: edit.crossMode) else {
+                    throw Failure.invalid("Choose a cross mode from the list.")
+                }
+                crossIndex = found
+            }
         }
 
         // Everything checks out, so write. Each byte keeps the bits we do not change.
@@ -353,29 +403,35 @@ enum ChannelWriter {
         // Byte 10: tone-mode flags in bits 7-4, split in bit 2, duplex in bits 1-0. Bit 3
         // is not known yet, so it is kept. Exactly one tone flag is set, or none.
         let toneFlag: UInt8
-        switch edit.toneMode {
-        case "Tone": toneFlag = 0x80
-        case "TSQL": toneFlag = 0x40
-        case "DTCS": toneFlag = 0x20
-        case "Cross": toneFlag = 0x10
-        default: toneFlag = 0x00
+        if isDigital {
+            toneFlag = out[base + 10] & 0xF0  // keep the tone bits the radio has
+        } else {
+            switch edit.toneMode {
+            case "Tone": toneFlag = 0x80
+            case "TSQL": toneFlag = 0x40
+            case "DTCS": toneFlag = 0x20
+            case "Cross": toneFlag = 0x10
+            default: toneFlag = 0x00
+            }
         }
         out[base + 10] = (out[base + 10] & 0x08) | toneFlag | (isSplit ? 0x04 : 0x00) | duplexBits
 
         // Tone fields. Tone and Cross use the repeater tone (byte 11), TSQL the squelch tone
         // (byte 12, bits 5-0), DTCS and Cross the DTCS code (byte 13, bits 6-0).
-        if edit.toneMode == "Tone" || edit.toneMode == "Cross" {
-            out[base + 11] = UInt8(toneIndex)
-        }
-        if edit.toneMode == "TSQL" {
-            out[base + 12] = (out[base + 12] & 0xC0) | UInt8(toneIndex)
-        }
-        if edit.toneMode == "DTCS" || edit.toneMode == "Cross" {
-            out[base + 13] = (out[base + 13] & 0x80) | UInt8(dtcsIndex)
-        }
-        if edit.toneMode == "Cross" {
-            // Byte 14: cross mode in bits 5-4.
-            out[base + 14] = (out[base + 14] & 0xCF) | UInt8(crossIndex << 4)
+        if !isDigital {
+            if edit.toneMode == "Tone" || edit.toneMode == "Cross" {
+                out[base + 11] = UInt8(toneIndex)
+            }
+            if edit.toneMode == "TSQL" {
+                out[base + 12] = (out[base + 12] & 0xC0) | UInt8(toneIndex)
+            }
+            if edit.toneMode == "DTCS" || edit.toneMode == "Cross" {
+                out[base + 13] = (out[base + 13] & 0x80) | UInt8(dtcsIndex)
+            }
+            if edit.toneMode == "Cross" {
+                // Byte 14: cross mode in bits 5-4.
+                out[base + 14] = (out[base + 14] & 0xCF) | UInt8(crossIndex << 4)
+            }
         }
 
         // Skip (lockout) is bit 0 of the flags' second byte.
@@ -388,7 +444,25 @@ enum ChannelWriter {
             out.replaceSubrange(nameAt..<(nameAt + ChannelParser.nameSize), with: padded)
         }
 
+        // Call signs and DV code, for a digital memory. A call sign is written only when it changed,
+        // so an unchanged one keeps its exact bytes, as the name does.
+        if let fields = edit.digital, isDigital {
+            writeCall(&out, at: base + 15, before: image, new: fields.urCall)
+            writeCall(&out, at: base + 23, before: image, new: fields.rpt1Call)
+            writeCall(&out, at: base + 31, before: image, new: fields.rpt2Call)
+            // Byte 39: the DV code in bits 6-0. Bit 7 is not known yet, so it is kept.
+            out[base + 39] = (out[base + 39] & 0x80) | UInt8(fields.dvCode)
+        }
+
         image = out
+    }
+
+    /// Writes a call sign of 8 bytes at `at`, padded with zeros as CHIRP does, but only when it
+    /// differs from the call sign in `before`, the image as it was before the edit.
+    private static func writeCall(_ out: inout [UInt8], at: Int, before: [UInt8], new: String) {
+        let stored = ChannelParser.callText(before[at..<(at + 8)])
+        guard stored != new else { return }
+        out.replaceSubrange(at..<(at + 8), with: Array(new.utf8) + [UInt8](repeating: 0x00, count: 8 - new.utf8.count))
     }
 
     private static func writeLittleEndian32(_ bytes: inout [UInt8], _ at: Int, _ value: UInt32) {

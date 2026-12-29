@@ -30,6 +30,19 @@ final class ChannelEditor: NSObject {
     private let tonePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let dtcsPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let crossPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    // Call signs and the DV code, for DV and DR memories. They are turned off for analog memories.
+    private let urCallField = NSTextField()
+    private let rpt1Field = NSTextField()
+    private let rpt2Field = NSTextField()
+    private let dvCodeField = NSTextField()
+    // Set when the editor is for a special channel, which changes only its name and frequency.
+    private var isLocked = false
+    // True for a DV call channel: its call-sign fields stay open even though the rest is locked.
+    private var callsEditable = false
+    // The four call-sign rows, and the stack they sit in. The rows are hidden, not just dimmed, for
+    // analog memories: VoiceOver still reaches a dimmed field, but it cannot reach a hidden one.
+    private var callRows: [NSGridRow] = []
+    private weak var sheetStack: NSStackView?
     private weak var parentWindow: NSWindow?
     // Buttons and popups hold their target weakly. This keeps the editor alive while
     // its sheet is open, so Cancel, Save and the popups still reach it. It is cleared
@@ -44,8 +57,10 @@ final class ChannelEditor: NSObject {
     /// The editor for a channel that is already in the memory.
     convenience init(record: ChannelRecord, location: String) {
         // A special channel (weather or call channel) changes only its name and frequency.
+        // A DV call channel also has its call signs and DV code open for editing.
         self.init(edit: ChannelWriter.Edit(record), location: location, title: "Edit \(record.label)",
-                  locked: record.index >= ChannelParser.regularCount)
+                  locked: record.index >= ChannelParser.regularCount,
+                  callsEditable: ChannelWriter.isDigitalCall(record.index))
     }
 
     /// The editor for an empty memory, filled with the starting values.
@@ -53,7 +68,7 @@ final class ChannelEditor: NSObject {
         self.init(edit: ChannelWriter.blankEdit(), location: "", title: "New memory \(index)", locked: false)
     }
 
-    private init(edit: ChannelWriter.Edit, location: String, title: String, locked: Bool) {
+    private init(edit: ChannelWriter.Edit, location: String, title: String, locked: Bool, callsEditable: Bool = false) {
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
                          styleMask: [.titled], backing: .buffered, defer: false)
         sheet.title = title
@@ -71,8 +86,15 @@ final class ChannelEditor: NSObject {
         for popUp in [modePopUp, duplexPopUp, toneModePopUp, tonePopUp, dtcsPopUp, crossPopUp] {
             popUp.menu?.autoenablesItems = false
         }
-        modePopUp.addItems(withTitles: ChannelWriter.editableModes)
+        modePopUp.addItems(withTitles: ChannelWriter.editableModes + ChannelWriter.digitalModes)
         modePopUp.selectItem(withTitle: edit.mode)
+        let digital = edit.digital ?? DigitalFields(urCall: "", rpt1Call: "", rpt2Call: "", dvCode: 0)
+        urCallField.stringValue = digital.urCall
+        rpt1Field.stringValue = digital.rpt1Call
+        rpt2Field.stringValue = digital.rpt2Call
+        dvCodeField.stringValue = String(digital.dvCode)
+        isLocked = locked
+        self.callsEditable = callsEditable
         duplexPopUp.addItems(withTitles: ChannelEditor.duplexTitles)
         duplexPopUp.selectItem(at: ChannelEditor.duplexValues.firstIndex(of: edit.duplex) ?? 0)
         toneModePopUp.addItems(withTitles: ChannelEditor.toneModeTitles)
@@ -90,6 +112,8 @@ final class ChannelEditor: NSObject {
         locationField.setAccessibilityLabel("Location, the town or city. Kept in this app, not sent to the radio")
         frequencyField.setAccessibilityLabel("Frequency in megahertz")
         modePopUp.setAccessibilityLabel("Mode")
+        modePopUp.target = self
+        modePopUp.action = #selector(updateControls)
         duplexPopUp.setAccessibilityLabel("Duplex")
         offsetField.setAccessibilityLabel("Offset in megahertz")
         skipBox.setAccessibilityLabel("Skip when scanning")
@@ -97,6 +121,10 @@ final class ChannelEditor: NSObject {
         tonePopUp.setAccessibilityLabel("Tone frequency, for Tone, TSQL and Cross")
         dtcsPopUp.setAccessibilityLabel("DTCS code, for DTCS and Cross")
         crossPopUp.setAccessibilityLabel("Cross mode, for Cross")
+        urCallField.setAccessibilityLabel("UR call sign, for DV and DR, up to 8 characters")
+        rpt1Field.setAccessibilityLabel("Repeater 1 call sign, for DV and DR, up to 8 characters, with the module letter last")
+        rpt2Field.setAccessibilityLabel("Repeater 2 call sign, for DR, up to 8 characters")
+        dvCodeField.setAccessibilityLabel("DV code, from 0 to 99")
 
         // Turn the controls that apply to the current choices on or off as the user changes them.
         duplexPopUp.target = self
@@ -111,6 +139,10 @@ final class ChannelEditor: NSObject {
             [label("Location"), locationField],
             [label("Frequency (MHz)"), frequencyField],
             [label("Mode"), modePopUp],
+            [label("UR call sign"), urCallField],
+            [label("Repeater 1 (RPT1)"), rpt1Field],
+            [label("Repeater 2 (RPT2)"), rpt2Field],
+            [label("DV code, 0 to 99"), dvCodeField],
             [label("Duplex"), duplexPopUp],
             [offsetRowLabel, offsetField],
             [label("Tone mode"), toneModePopUp],
@@ -155,14 +187,40 @@ final class ChannelEditor: NSObject {
         if locked {
             // Only the name and frequency of a special channel can change. The other controls are
             // switched off, so their values cannot be changed by mistake.
-            let fixed: [NSControl] = [modePopUp, duplexPopUp, offsetField, toneModePopUp, tonePopUp, dtcsPopUp, crossPopUp, skipBox]
+            var fixed: [NSControl] = [modePopUp, duplexPopUp, offsetField, toneModePopUp, tonePopUp, dtcsPopUp, crossPopUp, skipBox]
+            if !callsEditable {
+                fixed += [urCallField, rpt1Field, rpt2Field, dvCodeField]
+            }
             for control in fixed {
                 control.isEnabled = false
             }
         }
         sheet.initialFirstResponder = nameField
         sheet.recalculateKeyViewLoop()
+        sheetStack = stack
+        callRows = (4...7).map { grid.row(at: $0) }
+        showCallRows(ChannelWriter.digitalModes.contains(edit.mode))
     }
+
+    /// Shows or hides the call-sign rows, then sizes the sheet to what is visible.
+    private func showCallRows(_ show: Bool) {
+        for row in callRows {
+            row.isHidden = !show
+        }
+        if let sheetStack {
+            sheet.setContentSize(sheetStack.fittingSize)
+        }
+    }
+
+    /// Whether each call-sign field and the DV code field is turned on. The editor check reads this
+    /// to confirm which fields a VoiceOver user can reach.
+    var callFieldsEnabled: [String: Bool] {
+        ["UR call": urCallField.isEnabled, "RPT1": rpt1Field.isEnabled,
+         "RPT2": rpt2Field.isEnabled, "DV code": dvCodeField.isEnabled]
+    }
+
+    /// Whether the call-sign rows are shown. The editor check reads this too.
+    var callRowsShown: Bool { callRows.first.map { !$0.isHidden } ?? false }
 
     /// Shows the sheet on `window`.
     func present(on window: NSWindow) {
@@ -227,10 +285,18 @@ final class ChannelEditor: NSObject {
         offsetRowLabel.stringValue = isSplit ? "TX frequency (MHz)" : "Offset (MHz)"
         offsetField.setAccessibilityLabel(isSplit ? "Transmit frequency in megahertz, for split" : "Offset in megahertz")
 
-        let toneMode = ChannelWriter.toneModes[toneModePopUp.indexOfSelectedItem]
+        // A digital memory has no tone in the editor, so its tone controls are turned off, and its
+        // call-sign fields are turned on instead (unless this is a locked special channel).
+        let isDigital = ChannelWriter.digitalModes.contains(modePopUp.titleOfSelectedItem ?? "")
+        showCallRows(isDigital)
+        let toneMode = isDigital ? "" : ChannelWriter.toneModes[toneModePopUp.indexOfSelectedItem]
+        toneModePopUp.isEnabled = !isDigital
         tonePopUp.isEnabled = ["Tone", "TSQL", "Cross"].contains(toneMode)
         dtcsPopUp.isEnabled = ["DTCS", "Cross"].contains(toneMode)
         crossPopUp.isEnabled = toneMode == "Cross"
+        for field in [urCallField, rpt1Field, rpt2Field, dvCodeField] {
+            field.isEnabled = isDigital && (!isLocked || callsEditable)
+        }
     }
 
     /// Reads the fields into an edit. Throws with a plain reason when a number is not one.
@@ -238,17 +304,36 @@ final class ChannelEditor: NSObject {
         let duplex = ChannelEditor.duplexValues[duplexPopUp.indexOfSelectedItem]
         // A simplex memory has no offset, so its field is ignored. A split memory's field is its transmit frequency.
         let offset: UInt32 = duplex.isEmpty ? 0 : try ChannelEditor.hertz(offsetField.stringValue, what: "Offset")
+        let mode = modePopUp.titleOfSelectedItem ?? "FM"
+        let isDigital = ChannelWriter.digitalModes.contains(mode)
+        // Call signs are kept in capitals, as the radio shows them. The DV code is read here so a
+        // typing mistake is reported plainly; its range is checked when the edit is applied.
+        var digital: DigitalFields?
+        if isDigital {
+            let code = dvCodeField.stringValue.trimmingCharacters(in: .whitespaces)
+            guard let dvCode = Int(code) else {
+                throw ChannelWriter.Failure.invalid("The DV code must be a whole number from 0 to 99.")
+            }
+            digital = DigitalFields(urCall: ChannelEditor.call(urCallField), rpt1Call: ChannelEditor.call(rpt1Field),
+                                    rpt2Call: ChannelEditor.call(rpt2Field), dvCode: dvCode)
+        }
         return ChannelWriter.Edit(
             name: nameField.stringValue.trimmingCharacters(in: .whitespaces),
             frequencyHz: try ChannelEditor.hertz(frequencyField.stringValue, what: "Frequency"),
-            mode: modePopUp.titleOfSelectedItem ?? "FM",
+            mode: mode,
             duplex: duplex,
             offsetHz: offset,
             skip: skipBox.state == .on,
-            toneMode: ChannelWriter.toneModes[toneModePopUp.indexOfSelectedItem],
+            toneMode: isDigital ? "" : ChannelWriter.toneModes[toneModePopUp.indexOfSelectedItem],
             toneHz: ChannelParser.tones[tonePopUp.indexOfSelectedItem],
             dtcsCode: ChannelParser.dtcsCodes[dtcsPopUp.indexOfSelectedItem],
-            crossMode: ChannelParser.crossModes[crossPopUp.indexOfSelectedItem])
+            crossMode: ChannelParser.crossModes[crossPopUp.indexOfSelectedItem],
+            digital: digital)
+    }
+
+    /// A call sign field, trimmed and in capitals.
+    private static func call(_ field: NSTextField) -> String {
+        field.stringValue.trimmingCharacters(in: .whitespaces).uppercased()
     }
 
     private func label(_ text: String) -> NSTextField {

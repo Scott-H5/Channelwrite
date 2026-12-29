@@ -113,3 +113,12 @@ Choices made for the project and why. Newest first.
 - **Why:** digital call channels go with digital channels, and the scan edges and priority are not in use on this radio.
 - **Decision:** a plan with any special-channel change refuses to write.
 - **Why:** writing special channels is not built, so the change would be left out silently. The refusal says so.
+
+## Digital memories (2026-12-28)
+
+- DV and DR memories are edited in the window: mode, UR call, RPT1 and RPT2 call signs, and the DV code. The tone controls are off for them, and their tone bytes are kept as the radio has them.
+- The call-sign bytes follow CHIRP exactly: bytes 15-22 UR, 23-30 RPT1, 31-38 RPT2, and byte 39 bits 6-0 the DV code. Calls are padded with zero bytes, as CHIRP writes them. A call is written only when it changed, so an unchanged call keeps its exact bytes.
+- DR is stored as mode 7 and DV as mode 1, as CHIRP does. Switching a memory between them changes only the mode bits.
+- The DV code is limited to 0 to 99 here. The field is 7 bits (up to 127), and the range the radio accepts has not been confirmed. Check it before relying on codes above 99.
+- Call signs are shown and stored in capitals, so typed calls match what the radio shows.
+- A digital memory moves with its call signs. Switching a memory from digital to analog leaves its call-sign bytes in place, unseen, as the other hidden bits are kept.

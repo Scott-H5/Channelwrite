@@ -47,6 +47,7 @@ Last updated: 2026-12-27
 - Build: `swift build` (debug binary at `.build/debug/D75Access`)
 - Read-only radio check: `.build/debug/D75Access --probe /dev/cu.usbmodemXXXX`
 - Channel parser: `Sources/D75Access/Image/ChannelParser.swift` (checked with `--channels <file.d75>` against CHIRP's `get_memory`)
+- Digital memories: call signs and DV code are `DigitalFields` in `ChannelParser.swift` (bytes 15-39 of the record); the editor shows them for DV and DR; the writer checks them in `ChannelWriter.apply`
 - Window: `Sources/D75Access/UI/MainWindowController.swift`; shared download: `Sources/D75Access/Radio/RadioDownloader.swift`
 - Open a saved file: `MCPFile.load` (in `Sources/D75Access/Image/MCPFile.swift`), used by File > Open Backup or Memory File… in `MainWindowController`
 - Channel writer (edits, analog memories only): `Sources/D75Access/Image/ChannelWriter.swift`; editor sheet: `Sources/D75Access/UI/ChannelEditor.swift`; also `ChannelWriter.swap` (moves a memory, Command-Up/Down) and `blankEdit` (new memory)

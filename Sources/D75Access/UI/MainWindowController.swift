@@ -355,7 +355,7 @@ final class MainWindowController: NSWindowController {
         }
         let record = channels[row]
         guard record.index < ChannelParser.regularCount || ChannelWriter.isSpecialEditable(record.index) else {
-            setStatus("\(record.label) can only be read for now. Weather channels and FM call channels can be edited.")
+            setStatus("\(record.label) can only be read for now. Weather, FM call and DV call channels can be edited.")
             return
         }
         guard let window else { return }
@@ -368,7 +368,8 @@ final class MainWindowController: NSWindowController {
                 try ChannelWriter.apply(edit, to: record.index, in: &working)
             } else {
                 // A special channel: only its name and frequency change.
-                try ChannelWriter.applySpecial(name: edit.name, frequencyHz: edit.frequencyHz, to: record.index, in: &working)
+                try ChannelWriter.applySpecial(name: edit.name, frequencyHz: edit.frequencyHz, digital: edit.digital,
+                                               to: record.index, in: &working)
             }
             self.image = working
             self.unsavedChanges = true
@@ -515,7 +516,7 @@ final class MainWindowController: NSWindowController {
                 let plan = UploadPlan.make(radio: read.image, working: working, base: self.radioBase)
                 // A plan with refused blocks or a radio change in edited memories cannot be written.
                 let canWrite = plan.refusedBlocks.isEmpty && plan.changedSinceRead.isEmpty
-                    && plan.specialChanged.isEmpty && !plan.blocks.isEmpty
+                    && plan.specialChanged.allSatisfy(ChannelWriter.isSpecialEditable) && !plan.blocks.isEmpty
                 let pending = PendingWrite(port: path, working: working, blocks: plan.blocks, backupPath: read.backupPath)
                 let sheet = UploadPlanSheet(title: "Upload plan", text: UploadPlan.text(plan),
                                             onWrite: canWrite ? { self.writeToRadio(pending) } : nil)

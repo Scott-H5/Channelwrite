@@ -28,6 +28,10 @@ enum MemoryUploadError: Error, CustomStringConvertible {
 }
 
 enum MemoryUpload {
+    /// How long a write waits for the radio's ACK after each block. 0.25 s (the read wait) was too
+    /// short for a DV record on 2026-12-29: the radio wrote it but confirmed late.
+    static let ackTimeout: TimeInterval = 1.0
+
     /// CHIRP writes blocks 0 through 1952 and skips the last two. Those two are empty in this radio,
     /// and the reason for the skip is not in the driver, so the app never writes them.
     static let lastWritableBlock = MemoryDownload.imageSize / MemoryDownload.blockSize - 3
@@ -68,7 +72,8 @@ enum MemoryUpload {
             0x00, 0x00
         ]
         try port.writeBytes(header + image[start..<(start + MemoryDownload.blockSize)])
-        guard port.readBytes(count: 1, timeout: MemoryDownload.replyTimeout) == [0x06] else {
+        // The radio can take longer to confirm a write than to answer a read, so writes wait longer.
+        guard port.readBytes(count: 1, timeout: MemoryUpload.ackTimeout) == [0x06] else {
             throw MemoryUploadError.blockNotAcknowledged(block: block)
         }
     }

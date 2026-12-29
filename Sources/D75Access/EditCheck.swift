@@ -62,13 +62,24 @@ extension Probe {
             failures += 1
         }
 
-        // 3. Refusals: a digital memory, a special channel, a bad name, a bad frequency.
+        // 3. Refusals: a DV edit without call signs, a special channel, a bad name, a bad frequency.
         // Make memory 1 digital in a copy (mode bits 6-4 set to DV, index 1) to test that refusal.
         var digital = original
         let memory1 = ChannelParser.memoryOffset(1)
         digital[memory1 + 9] = (digital[memory1 + 9] & 0x8F) | UInt8(ChannelParser.modes.firstIndex(of: "DV")! << 4)
         let refusals: [(String, Int, ChannelWriter.Edit, [UInt8])] = [
-            ("digital memory", 1, sample, digital),
+            // A DV edit needs call signs, which are checked before anything is written.
+            ("DV edit without call signs", 1, ChannelWriter.Edit(name: "X", frequencyHz: 146_520_000, mode: "DV", duplex: "",
+                                                                  offsetHz: 0, skip: false, toneMode: "", toneHz: 88.5,
+                                                                  dtcsCode: 23, crossMode: "", digital: nil), digital),
+            ("DV call sign of 9 characters", 1, ChannelWriter.Edit(name: "X", frequencyHz: 146_520_000, mode: "DV", duplex: "",
+                                                                    offsetHz: 0, skip: false, toneMode: "", toneHz: 88.5,
+                                                                    dtcsCode: 23, crossMode: "",
+                                                                    digital: DigitalFields(urCall: "ABCDEFGHI", rpt1Call: "", rpt2Call: "", dvCode: 1)), digital),
+            ("DV code of 100", 1, ChannelWriter.Edit(name: "X", frequencyHz: 146_520_000, mode: "DV", duplex: "",
+                                                      offsetHz: 0, skip: false, toneMode: "", toneHz: 88.5,
+                                                      dtcsCode: 23, crossMode: "",
+                                                      digital: DigitalFields(urCall: "CQCQCQ", rpt1Call: "", rpt2Call: "", dvCode: 100)), digital),
             ("special channel", 1000, sample, original),
             ("17-character name", 1, ChannelWriter.Edit(name: String(repeating: "A", count: 17), frequencyHz: 146_520_000,
                                                         mode: "FM", duplex: "", offsetHz: 0, skip: false, toneMode: "",
@@ -176,19 +187,103 @@ extension Probe {
         } else {
             print("SKIP move test: no neighbouring pair of analog or empty memories")
         }
+        // A digital memory moves with its call signs, because its whole record moves. Moving it
+        // there and back must give the original image.
         if let digital = (0..<ChannelParser.regularCount).first(where: { used($0) && !movable($0) }) {
-            var refused = original
+            var moved = original
             let neighbour = digital == 0 ? 1 : digital - 1
             do {
-                try ChannelWriter.swap(digital, neighbour, in: &refused)
-                print("FAIL move accepted digital memory \(digital)")
-                failures += 1
+                try ChannelWriter.swap(digital, neighbour, in: &moved)
+                try ChannelWriter.swap(digital, neighbour, in: &moved)
+                print(moved == original ? "PASS a digital memory moves and moves back unchanged" : "FAIL digital move and move back changed \(changedBytes(original, moved).count) bytes")
+                if moved != original { failures += 1 }
             } catch {
-                print(refused == original ? "PASS move refused digital memory \(digital) and changed nothing" : "FAIL refused move changed the image")
-                if refused != original { failures += 1 }
+                print("FAIL digital move refused: \(error)")
+                failures += 1
             }
         } else {
             print("SKIP digital move test: no digital memory in this file")
+        }
+
+        // Special channels the app writes: VHF Call (A) at a new frequency and name. The plan must list
+        // it, write only its blocks (no refused blocks), and leave the regular memories alone.
+        var callPlan = original
+        do {
+            try ChannelWriter.applySpecial(name: "CALLTEST", frequencyHz: 144_010_000, to: 1131, in: &callPlan)
+            let plan = UploadPlan.make(radio: original, working: callPlan, base: original)
+            let ok = plan.specialChanged == [1131] && plan.memories.isEmpty && plan.refusedBlocks.isEmpty
+                && plan.unexpectedBytes.isEmpty && !plan.blocks.isEmpty
+            print(ok ? "PASS a call channel change plans as writable, in blocks \(plan.blocks)" : "FAIL call channel plan: special \(plan.specialChanged), refused \(plan.refusedBlocks), unexpected \(plan.unexpectedBytes.count)")
+            if !ok { failures += 1 }
+        } catch {
+            print("FAIL call channel edit refused: \(error)")
+            failures += 1
+        }
+
+        // DV call channels: VHF Call (D) takes new call signs and a DV code, and reads them back.
+        // Refused: a DV code of 100, and call signs on a weather channel.
+        var dvCall = original
+        let dvCallFields = DigitalFields(urCall: "CQCQCQ", rpt1Call: "", rpt2Call: "", dvCode: 5)
+        do {
+            try ChannelWriter.applySpecial(name: "DVCALL", frequencyHz: 144_000_000, digital: dvCallFields, to: 1132, in: &dvCall)
+            let read = ChannelParser.channels(from: dvCall).first { $0.index == 1132 }
+            let plan = UploadPlan.make(radio: original, working: dvCall, base: original)
+            let ok = read?.name == "DVCALL" && read?.digital == dvCallFields
+                && plan.specialChanged == [1132] && plan.refusedBlocks.isEmpty && plan.memories.isEmpty
+            print(ok ? "PASS VHF Call (D) takes call signs and a DV code, and plans as writable in blocks \(plan.blocks)" : "FAIL VHF Call (D): read \(String(describing: read?.digital)), special \(plan.specialChanged), refused \(plan.refusedBlocks)")
+            if !ok { failures += 1 }
+        } catch {
+            print("FAIL VHF Call (D) edit refused: \(error)")
+            failures += 1
+        }
+        var refusedDV = original
+        let badCode = DigitalFields(urCall: "CQCQCQ", rpt1Call: "", rpt2Call: "", dvCode: 100)
+        var weatherCalls = original
+        do {
+            try ChannelWriter.applySpecial(name: "X", frequencyHz: 144_000_000, digital: badCode, to: 1132, in: &refusedDV)
+            print("FAIL DV code 100 on a call channel was accepted")
+            failures += 1
+        } catch {
+            print(refusedDV == original ? "PASS DV code 100 refused on a call channel and changed nothing" : "FAIL refused DV edit changed the image")
+            if refusedDV != original { failures += 1 }
+        }
+        do {
+            try ChannelWriter.applySpecial(name: "X", frequencyHz: 162_550_000, digital: dvCallFields, to: 1101, in: &weatherCalls)
+            print("FAIL call signs on a weather channel were accepted")
+            failures += 1
+        } catch {
+            print(weatherCalls == original ? "PASS call signs refused on a weather channel" : "FAIL refused call signs changed the image")
+            if weatherCalls != original { failures += 1 }
+        }
+
+        // Digital memories: a DV edit writes its call signs and DV code, and reads them back.
+        // Memory 1 is the DV copy made in the refusal checks above.
+        let dvFields = DigitalFields(urCall: "CQCQCQ", rpt1Call: "W1ABC  B", rpt2Call: "W1ABC  G", dvCode: 12)
+        var dvImage = digital
+        let dvEdit = ChannelWriter.Edit(name: "DVTEST", frequencyHz: 146_520_000, mode: "DV", duplex: "", offsetHz: 0,
+                                        skip: false, toneMode: "", toneHz: 88.5, dtcsCode: 23, crossMode: "", digital: dvFields)
+        do {
+            try ChannelWriter.apply(dvEdit, to: 1, in: &dvImage)
+            let read = ChannelParser.channels(from: dvImage).first { $0.index == 1 }
+            let ok = read?.mode == "DV" && read?.digital == dvFields && read?.name == "DVTEST"
+            print(ok ? "PASS DV edit reads back its call signs and DV code" : "FAIL DV edit read back as \(String(describing: read?.digital))")
+            if !ok { failures += 1 }
+            let own = [ChannelParser.flagsOffset(1)..<(ChannelParser.flagsOffset(1) + 4),
+                       ChannelParser.memoryOffset(1)..<(ChannelParser.memoryOffset(1) + ChannelParser.memorySize),
+                       ChannelParser.nameOffset(1)..<(ChannelParser.nameOffset(1) + ChannelParser.nameSize)]
+            let stray = changedBytes(digital, dvImage).filter { i in !own.contains { $0.contains(i) } }
+            print(stray.isEmpty ? "PASS DV edit changes only memory 1's flags, record and name" : "FAIL DV edit changed \(stray.count) bytes elsewhere")
+            if !stray.isEmpty { failures += 1 }
+            // Writing a DV memory back unchanged must keep every byte, including its call sign padding.
+            var same = dvImage
+            if let current = ChannelParser.channels(from: dvImage).first(where: { $0.index == 1 }) {
+                try ChannelWriter.apply(ChannelWriter.Edit(current), to: 1, in: &same)
+            }
+            print(same == dvImage ? "PASS unchanged DV memory keeps every byte" : "FAIL unchanged DV memory changed \(changedBytes(dvImage, same).count) bytes")
+            if same != dvImage { failures += 1 }
+        } catch {
+            print("FAIL DV edit refused: \(error)")
+            failures += 1
         }
 
         // Suggested offsets: the usual size for each band in each region, and none where
@@ -290,7 +385,7 @@ extension Probe {
             if !wxOK { failures += 1 }
 
             let flagged = UploadPlan.make(radio: original, working: special, base: original)
-            print(flagged.specialChanged == [1101] ? "PASS the plan flags the weather channel change, so it cannot be written yet" : "FAIL plan special changes: \(flagged.specialChanged)")
+            print(flagged.specialChanged == [1101] ? "PASS the plan lists the weather channel change, and it is writable" : "FAIL plan special changes: \(flagged.specialChanged)")
             if flagged.specialChanged != [1101] { failures += 1 }
 
             var scanEdge = original

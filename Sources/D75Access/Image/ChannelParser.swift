@@ -28,8 +28,19 @@ struct ChannelRecord: Equatable, Sendable, Identifiable {
     let crossMode: String    // only for "Cross", for example "Tone->DTCS"
     let skip: Bool           // lockout flag
     let stepKHz: Double?     // the memory's tuning step, nil if the stored value is out of range
+    // Call signs and DV code, for DV and DR memories only. nil for analog memories.
+    var digital: DigitalFields? = nil
 
     var id: Int { index }
+}
+
+/// The call-sign fields of a DV or DR memory. CHIRP stores each call sign in 8 bytes, padded
+/// with zeros. A repeater call sign (RPT1) ends with its module letter in the 8th place.
+struct DigitalFields: Equatable, Sendable {
+    var urCall: String       // the destination call sign (UR)
+    var rpt1Call: String     // the access repeater (RPT1), for DR
+    var rpt2Call: String     // the gateway repeater (RPT2), for DR
+    var dvCode: Int          // the DV code, 0 to 127 in the radio's 7 bits
 }
 
 enum ChannelParser {
@@ -176,11 +187,29 @@ enum ChannelParser {
         let step = stepIndex < tuningStepsKHz.count ? tuningStepsKHz[stepIndex] : nil
 
         let name = decodeName(image[nameStart..<(nameStart + nameSize)])
+
+        // Digital memories (DV, and DR which is stored as mode 7) hold their call signs in
+        // bytes 15-38 and the DV code in byte 39, as CHIRP's memory layout shows.
+        var digital: DigitalFields?
+        if mode == "DV" || mode == "DR" {
+            digital = DigitalFields(urCall: callText(image[(base + 15)..<(base + 23)]),
+                                    rpt1Call: callText(image[(base + 23)..<(base + 31)]),
+                                    rpt2Call: callText(image[(base + 31)..<(base + 39)]),
+                                    dvCode: Int(image[base + 39] & 0x7F))
+        }
         return ChannelRecord(index: index, label: label, name: name,
                              frequencyHz: freq, offsetHz: offset, mode: mode,
                              duplex: duplex, toneMode: isWeather ? "" : toneMode,
                              rtoneHz: rtone, ctoneHz: ctone, dtcsCode: dtcs,
-                             crossMode: isWeather ? "" : crossMode, skip: skip, stepKHz: step)
+                             crossMode: isWeather ? "" : crossMode, skip: skip, stepKHz: step,
+                             digital: digital)
+    }
+
+    /// Reads a call-sign field as text. Zero bytes are padding and are dropped, and so are
+    /// bytes outside printable ASCII. Trailing spaces are not shown.
+    static func callText<C: Collection>(_ bytes: C) -> String where C.Element == UInt8 {
+        let printable = bytes.filter { $0 >= 0x20 && $0 <= 0x7E }.map { Character(UnicodeScalar($0)) }
+        return String(printable).trimmingCharacters(in: .whitespaces)
     }
 
     /// Returns the tone for a byte, or nil when the byte is outside CHIRP's table.
