@@ -4,11 +4,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "D75Access",
+    name: "Channelwrite",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "D75Access",
+            name: "Channelwrite",
             path: "Sources/D75Access"
         )
     ]

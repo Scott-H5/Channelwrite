@@ -1,4 +1,4 @@
-# D75 Access (working name)
+# Channelwrite
 
 A VoiceOver-first macOS app for reading and editing memories in the Kenwood TH-D75 handheld. It is built with AppKit, so it works with VoiceOver's table and menu commands, and the window also reads well at large text sizes.
 
@@ -32,8 +32,8 @@ Reading the radio is safe. Writing overwrites the radio's memories. The app alwa
 You need macOS 14 or later and the Swift 6 toolchain (Xcode or the Command Line Tools).
 
 ```bash
-swift build                     # debug build: .build/debug/D75Access
-bash build_app.sh               # builds D75 Access.app and copies it to /Applications
+swift build                     # debug build: .build/debug/Channelwrite
+bash build_app.sh               # builds Channelwrite.app and copies it to /Applications
 ```
 
 `build_app.sh` makes an app bundle, so macOS can list it under Privacy & Security. Give the app access to Documents and the Trash when macOS asks.

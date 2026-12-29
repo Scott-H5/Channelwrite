@@ -1,4 +1,4 @@
-# D75 Access (working name)
+# Channelwrite
 
 ## One-liner
 
@@ -44,17 +44,17 @@ Last updated: 2026-12-27
 ## Code map
 
 - Reference driver: CHIRP `chirp/drivers/thd74.py`, class `THD75Radio` (protocol: `ID`, `0M PROGRAM`, 256-byte blocks with `R`/`W` framing, ACK `0x06`, `E` to exit).
-- Build: `swift build` (debug binary at `.build/debug/D75Access`)
-- Read-only radio check: `.build/debug/D75Access --probe /dev/cu.usbmodemXXXX`
+- Build: `swift build` (debug binary at `.build/debug/Channelwrite`)
+- Read-only radio check: `.build/debug/Channelwrite --probe /dev/cu.usbmodemXXXX`
 - Channel parser: `Sources/D75Access/Image/ChannelParser.swift` (checked with `--channels <file.d75>` against CHIRP's `get_memory`)
 - Digital memories: call signs and DV code are `DigitalFields` in `ChannelParser.swift` (bytes 15-39 of the record); the editor shows them for DV and DR; the writer checks them in `ChannelWriter.apply`
 - Window: `Sources/D75Access/UI/MainWindowController.swift`; shared download: `Sources/D75Access/Radio/RadioDownloader.swift`
 - Open a saved file: `MCPFile.load` (in `Sources/D75Access/Image/MCPFile.swift`), used by File > Open Backup or Memory File… in `MainWindowController`
 - Channel writer (edits, analog memories only): `Sources/D75Access/Image/ChannelWriter.swift`; editor sheet: `Sources/D75Access/UI/ChannelEditor.swift`; also `ChannelWriter.swap` (moves a memory, Command-Up/Down) and `blankEdit` (new memory)
-- CSV import (CHIRP layout, analog rows; digital left out; name is the callsign, city kept as a location): `Sources/D75Access/Image/ChannelImporter.swift`; check from Terminal: `.build/debug/D75Access --import <image.d75> <channels.csv> <new.d75>`
-- Backup list, copy and import (scratch-folder check: `.build/debug/D75Access --backup-check <file.d75>`): `Sources/D75Access/Image/BackupFiles.swift`; list window: `Sources/D75Access/UI/BackupManagerSheet.swift` (File > Backup Manager…)
+- CSV import (CHIRP layout, analog rows; digital left out; name is the callsign, city kept as a location): `Sources/D75Access/Image/ChannelImporter.swift`; check from Terminal: `.build/debug/Channelwrite --import <image.d75> <channels.csv> <new.d75>`
+- Backup list, copy and import (scratch-folder check: `.build/debug/Channelwrite --backup-check <file.d75>`): `Sources/D75Access/Image/BackupFiles.swift`; list window: `Sources/D75Access/UI/BackupManagerSheet.swift` (File > Backup Manager…)
 - Locations (city per memory, not sent to the radio; saved as `<name>.locations.json` beside the .d75): `Sources/D75Access/Image/LocationStore.swift`
-- Edit check (writer tests, from Terminal): `.build/debug/D75Access --edit-check <file.d75>` saves a sample edit beside the file
+- Edit check (writer tests, from Terminal): `.build/debug/Channelwrite --edit-check <file.d75>` saves a sample edit beside the file
 - Serial wrapper: `Sources/D75Access/Serial/SerialPort.swift`; ID handshake: `Sources/D75Access/Radio/RadioSession.swift`
 
 ## Working notes

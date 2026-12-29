@@ -15,8 +15,8 @@ enum MainMenu {
     /// The menu bar, as a menu. Separate from install, so the menu check can read it.
     static func build(for controller: MainWindowController) -> NSMenu {
         let mainMenu = NSMenu()
-        addMenu("D75 Access", to: mainMenu, [
-            item("Quit D75 Access", #selector(NSApplication.terminate(_:)), "q"),
+        addMenu("Channelwrite", to: mainMenu, [
+            item("Quit Channelwrite", #selector(NSApplication.terminate(_:)), "q"),
         ])
         addMenu("File", to: mainMenu, [
             item("Download from Radio", #selector(MainWindowController.downloadPressed), "d", target: controller),

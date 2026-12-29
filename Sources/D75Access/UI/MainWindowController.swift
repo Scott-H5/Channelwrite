@@ -39,7 +39,7 @@ final class MainWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "D75 Access"
+        window.title = "Channelwrite"
         window.minSize = NSSize(width: 600, height: 320)
         self.init(window: window)
         buildContent(in: window)
