@@ -15,7 +15,7 @@ enum MainMenu {
     /// The menu bar, as a menu. Separate from install, so the menu check can read it.
     static func build(for controller: MainWindowController) -> NSMenu {
         let mainMenu = NSMenu()
-        addMenu("Channelwrite", to: mainMenu, updateMenuItems() + [
+        addMenu("Channelwrite", to: mainMenu, [aboutItem(), .separator()] + updateMenuItems() + [
             .separator(),
             item("Quit Channelwrite", #selector(NSApplication.terminate(_:)), "q"),
         ])
@@ -42,7 +42,15 @@ enum MainMenu {
             regionMenuItem(for: controller),
             item("Custom Offsets…", #selector(MainWindowController.customOffsetsPressed), target: controller),
         ])
+        addMenu("Help", to: mainMenu, [
+            item("Channelwrite Help", #selector(AboutItems.showHelp), "?", target: AboutItems.shared),
+        ])
         return mainMenu
+    }
+
+    /// Channelwrite > About Channelwrite.
+    private static func aboutItem() -> NSMenuItem {
+        item("About Channelwrite", #selector(AboutItems.showAbout), target: AboutItems.shared)
     }
 
     /// "Check for Updates…" and the "Automatic Updates" submenu, in the app menu as in Clearcopy.

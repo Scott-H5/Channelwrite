@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Channelwrite Help</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; font-size: 17px; line-height: 1.5; max-width: 42em; margin: 2em auto; padding: 0 1em; color: #1d1d1f; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #f5f5f7; background: #1e1e1e; } a { color: #6cb4ff; } }
+  h1 { font-size: 1.9em; }
+  h2 { font-size: 1.3em; margin-top: 1.8em; border-bottom: 1px solid #8884; padding-bottom: 0.2em; }
+  h3 { font-size: 1.05em; margin-top: 1.2em; }
+  kbd { font-family: ui-monospace, monospace; border: 1px solid #8886; border-radius: 4px; padding: 0 0.3em; }
+</style>
+</head>
+<body>
+
+<h1>Channelwrite Help</h1>
+
+<p>Channelwrite reads, edits and writes the memories (channels) of a Kenwood TH-D75 handheld radio. It is made to work well with VoiceOver: every control has a name, and everything can be done from the keyboard.</p>
+
+<p>Read this page once from start to finish before you connect a radio. The section <a href="#safety">Before you write to the radio</a> matters most.</p>
+
+<h2 id="what-you-need">What you need</h2>
+<ul>
+  <li>A Mac running macOS 14 (Sonoma) or later. The app runs on Apple silicon and Intel Macs.</li>
+  <li>A Kenwood TH-D75 radio, and the USB cable that connects it to the Mac.</li>
+  <li>A few minutes, and a backup plan. Nothing is lost by reading the radio. Writing changes the radio, so the app always saves a backup first.</li>
+</ul>
+
+<h2 id="words">Words used in this app</h2>
+<dl>
+  <dt>Memory or channel</dt>
+  <dd>One stored frequency and its settings. The radio has 1,000 memories, numbered 0 to 999. The app also shows special channels: weather, call and scan-edge channels.</dd>
+  <dt>Image or memory file</dt>
+  <dd>A copy of everything stored in the radio, saved as a file ending in <kbd>.d75</kbd>. Backups are image files.</dd>
+  <dt>Working copy</dt>
+  <dd>The copy the window shows and changes. Changing it does not change the radio. Only Write to Radio does that.</dd>
+  <dt>Plan</dt>
+  <dd>The list of exactly what a write would change, shown before anything is written.</dd>
+  <dt>Backup</dt>
+  <dd>An image file saved automatically every time you download from the radio. Backups are kept in the Documents folder, in <kbd>D75-backups</kbd>.</dd>
+</dl>
+
+<h2 id="first-steps">First steps: read the radio</h2>
+<ol>
+  <li>Connect the radio to the Mac with its USB cable.</li>
+  <li>Turn the radio on and leave it on its normal screen.</li>
+  <li>In Channelwrite, open the <strong>Radio port</strong> menu. Choose the port that starts with <kbd>cu.usbmodem</kbd>. If no port is listed, unplug the cable, plug it in again, and wait a few seconds.</li>
+  <li>Choose <strong>Download from Radio</strong> (<kbd>Command-D</kbd>).</li>
+  <li>Wait for the table to fill. The status line at the top says how many channels were read, and where the backup was saved.</li>
+</ol>
+<p>Reading the radio never changes it.</p>
+
+<h2 id="the-table">The channel table</h2>
+<p>Each row is one memory. Use the arrow keys to move between rows, and VoiceOver reads each cell with its column heading: memory, name, location, frequency, offset, mode, step, duplex, tone mode, tone and skip.</p>
+<ul>
+  <li><strong>Location</strong> is a note for you, such as a town. It is saved in a separate file beside the backup. It is not sent to the radio.</li>
+  <li><strong>Skip</strong> means the radio skips the memory when it scans.</li>
+  <li>Press <kbd>Command-Up</kbd> or <kbd>Command-Down</kbd> to move the selected memory up or down one number, swapping places with its neighbour.</li>
+</ul>
+
+<h2 id="editing">Editing a memory</h2>
+<ol>
+  <li>Select a memory in the table.</li>
+  <li>Choose <strong>Edit Channel…</strong> (<kbd>Command-E</kbd>).</li>
+  <li>Change the fields you need. Press <kbd>Tab</kbd> to move between them. Some fields are switched off, because they do not apply to the memory you are editing. They are hidden or dimmed.</li>
+  <li>Press <strong>Save Changes</strong> (<kbd>Return</kbd>), or <kbd>Command-S</kbd>, which saves only this memory. Press <kbd>Escape</kbd> to cancel.</li>
+</ol>
+<p>After you save, the change is in the working copy. The status line says the radio is unchanged.</p>
+<p>To add a memory to an empty number, choose <strong>Add Channel…</strong> from the Memory menu.</p>
+
+<h2 id="saving-a-copy">Saving a copy to a file</h2>
+<p>Choose <strong>Save a Copy…</strong> (<kbd>Command-S</kbd>, outside the editor) to save the working copy as a new <kbd>.d75</kbd> file. This never writes to the radio, and it never replaces an existing file.</p>
+
+<h2 id="open">Opening a saved file</h2>
+<p>Choose <strong>Open Backup or Memory File…</strong> (<kbd>Command-O</kbd>) to open any <kbd>.d75</kbd> file. If you have unsaved changes, the app asks first.</p>
+
+<h2 id="backups">Backups</h2>
+<p>Choose <strong>Backup Manager…</strong> from the File menu. It lists your backups, newest first.</p>
+<ul>
+  <li><strong>Open</strong> (or <kbd>Return</kbd>) loads a backup into the window.</li>
+  <li><strong>Export a Copy…</strong> saves a copy of a backup somewhere else, such as a USB drive.</li>
+  <li><strong>Import a File…</strong> brings a <kbd>.d75</kbd> file from elsewhere into the backup folder.</li>
+  <li><strong>Delete…</strong> (or <kbd>Command-Delete</kbd>) moves the selected backups to the Trash after you confirm. You can put them back from the Trash.</li>
+</ul>
+<p>Select several backups with <kbd>Command-A</kbd> or <kbd>Shift</kbd>-click to delete them together. Open and Export work on one backup at a time.</p>
+
+<h2 id="importing">Importing from a spreadsheet or CSV file</h2>
+<p>Choose <strong>Import CSV…</strong> to add memories from a file in the CHIRP format. Each row goes through the same checks as the editor. Rows the radio cannot store are left out, and the report says why. DV and DR rows are imported with their call signs. Rows in the DIG mode are not imported.</p>
+
+<h2 id="writing">Writing to the radio</h2>
+<ol>
+  <li>Connect and turn on the radio, as for reading.</li>
+  <li>Choose <strong>Plan Upload…</strong> (<kbd>Command-U</kbd>). The app reads the radio, compares it with your working copy, and shows the plan.</li>
+  <li>Read the plan. It lists each memory that changes, and the blocks that will be written. It also warns if the radio changed since you last read it.</li>
+  <li>If the plan is right, choose <strong>Write to Radio</strong>. If the plan says "Cannot write" or lists a problem, the button is not offered. Close the plan and fix the problem first.</li>
+  <li>When the write finishes, the app reads the radio again and checks it matches.</li>
+</ol>
+<p>Only the memories in the plan change. Everything else on the radio stays as it was.</p>
+
+<h2 id="safety">Before you write to the radio</h2>
+<ul>
+  <li><strong>Reading is safe. Writing changes the radio.</strong> Writing overwrites the memories it changes.</li>
+  <li>Keep a copy of any backup you care about. Save it somewhere other than your Mac, if you can.</li>
+  <li>Read the plan every time. Do not write a plan you do not understand.</li>
+  <li>If a write fails, the app offers to restore the radio from the backup. You can also open a backup and write it back with Plan Upload.</li>
+  <li>This is an early version, tested on one TH-D75. Other radios of the same model are not tested.</li>
+</ul>
+
+<h2 id="updates">Updates</h2>
+<p>Choose <strong>Check for Updates…</strong> from the Channelwrite menu to look for a new version now. Choose <strong>Automatic Updates</strong> to choose how often the app checks by itself: once a day, asking before it installs, or never. Each update is checked against the author's signature before it is installed.</p>
+
+<h2 id="problems">If something goes wrong</h2>
+<dl>
+  <dt>No port is listed</dt>
+  <dd>Check the USB cable, unplug it and plug it in again, and wait a few seconds. Turn the radio off and on, and try again.</dd>
+  <dt>The radio does not answer</dt>
+  <dd>Turn the radio off, unplug the cable, turn the radio on, and plug the cable in again. Then choose the port again and try Download from Radio.</dd>
+  <dt>macOS asks whether Channelwrite can access Documents or the Trash</dt>
+  <dd>Choose Allow. Without it, backups and deletes will fail. You can change this later in System Settings, under Privacy &amp; Security, then Files and Folders.</dd>
+  <dt>The app says a write did not match</dt>
+  <dd>Do not write again. Open the backup from before the write, and use Plan Upload to write it back. Keep the messages the app showed you.</dd>
+</dl>
+
+<h2 id="not-supported">What this version does not do</h2>
+<ul>
+  <li>It does not change the radio's menu settings.</li>
+  <li>It does not import DIG rows from a CSV file.</li>
+  <li>It works only with the Kenwood TH-D75.</li>
+</ul>
+
+<h2 id="credits">Credits and license</h2>
+<p>The TH-D75 protocol and memory layout come from CHIRP, a free radio programming project licensed under the GPL-3. Channelwrite is also licensed under the GPL-3. Updates use Sparkle, an open-source updater licensed under the MIT licence.</p>
+
+</body>
+</html>

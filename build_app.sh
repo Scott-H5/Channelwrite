@@ -18,6 +18,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 cp "$OUT/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp Info.plist "$APP/Contents/Info.plist"
+# The Help page, shown by Help > Channelwrite Help.
+mkdir -p "$APP/Contents/Resources"
+ditto Help "$APP/Contents/Resources/Help"
+# Sparkle's licence must travel with the app (MIT).
+cp Licenses/Sparkle-LICENSE.txt "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 # Sparkle lives in the app, and the program finds it there through this search path.
 ditto "$OUT/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 if ! otool -l "$APP/Contents/MacOS/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then

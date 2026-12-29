@@ -38,6 +38,11 @@ APP="$OUT/$APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 cp "$BUILT/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp Info.plist "$APP/Contents/Info.plist"
+# The Help page, shown by Help > Channelwrite Help.
+mkdir -p "$APP/Contents/Resources"
+ditto Help "$APP/Contents/Resources/Help"
+# Sparkle's licence must travel with the app (MIT).
+cp Licenses/Sparkle-LICENSE.txt "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 ditto "$BUILT/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null || true
 
