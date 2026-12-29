@@ -187,3 +187,72 @@ extension Probe {
         WriteTest.run(path: path, count: count, pick: pick)
     }
 }
+
+extension Probe {
+    /// Checks the backup list, copy and import on a scratch folder, not the real backups.
+    /// Prints PASS or FAIL per check and returns 1 if any check fails.
+    static func backupCheck(file: String) -> Int32 {
+        let fileManager = FileManager.default
+        let scratch = fileManager.temporaryDirectory.appendingPathComponent("d75-backup-check-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: scratch) }
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) {
+            print(ok ? "PASS \(what)" : "FAIL \(what)")
+            if !ok { failures += 1 }
+        }
+        do {
+            try fileManager.createDirectory(at: scratch, withIntermediateDirectories: true)
+            check(try BackupFiles.list(in: scratch).isEmpty, "empty folder lists no backups")
+
+            // A copy with a location file beside it must bring that file along.
+            let source = scratch.appendingPathComponent("source.d75").path
+            try fileManager.copyItem(atPath: file, toPath: source)
+            try LocationStore.save([1: "Test City"], beside: source)
+            let folder = scratch.appendingPathComponent("backups", isDirectory: true)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            let first = folder.appendingPathComponent("first.d75").path
+            try BackupFiles.copy(from: source, to: first)
+            check(fileManager.fileExists(atPath: LocationStore.path(beside: first)), "copy brings the locations file")
+            check(try LocationStore.load(beside: first)[1] == "Test City", "copied locations read back")
+
+            check((try? BackupFiles.copy(from: source, to: first)) == nil, "copy refuses a name that is taken")
+
+            check(try BackupFiles.list(in: folder).map(\.name) == ["first.d75"], "list shows the copied backup")
+
+            let imported = try BackupFiles.importFile(from: file, into: folder)
+            check(URL(fileURLWithPath: imported).lastPathComponent.hasPrefix("imported-"), "import gets a new name")
+            check(try BackupFiles.list(in: folder).count == 2, "list shows the imported file")
+
+            let notImage = scratch.appendingPathComponent("notes.d75").path
+            try "not a radio image".write(toFile: notImage, atomically: true, encoding: .utf8)
+            check((try? BackupFiles.importFile(from: notImage, into: folder)) == nil, "import refuses a file that is not an image")
+            check(try BackupFiles.list(in: folder).count == 2, "a refused import leaves the list unchanged")
+        } catch {
+            print("FAIL unexpected error: \(error)")
+            failures += 1
+        }
+        print(failures == 0 ? "All backup checks passed." : "\(failures) backup check(s) failed.")
+        return failures == 0 ? 0 : 1
+    }
+}
+
+extension Probe {
+    /// Moves one file to the Trash with the same call the sheet uses, and waits for the result.
+    /// Use it only on a throwaway file. Prints the outcome.
+    @MainActor
+    static func trashCheck(path: String) -> Int32 {
+        var done = false
+        var failures: [String] = []
+        BackupFiles.moveToTrash([path]) { result in
+            failures = result
+            done = true
+        }
+        while !done { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
+        if !failures.isEmpty {
+            print("FAIL could not move to the Trash: \(failures.joined(separator: "; "))")
+            return 1
+        }
+        print(FileManager.default.fileExists(atPath: path) ? "FAIL file is still in place" : "PASS file moved to the Trash")
+        return FileManager.default.fileExists(atPath: path) ? 1 : 0
+    }
+}

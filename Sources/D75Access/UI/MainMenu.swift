@@ -22,6 +22,7 @@ enum MainMenu {
             item("Download from Radio", #selector(MainWindowController.downloadPressed), "d", target: controller),
             item("Open Backup or Memory File…", #selector(MainWindowController.openPressed), "o", target: controller),
             item("Plan Upload…", #selector(MainWindowController.planUploadPressed), "u", target: controller),
+            item("Backup Manager…", #selector(MainWindowController.backupsPressed), target: controller),
             item("Import CSV…", #selector(MainWindowController.importPressed), target: controller),
             item("Save a Copy…", #selector(MainWindowController.saveCopyPressed), "s", target: controller),
         ])

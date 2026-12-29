@@ -3,6 +3,8 @@
 //   --download <port> <file.d75>    read the memory image into a new file
 //   --channels <file.d75>           print the used channels, for checking against CHIRP
 //   --table-check <file.d75>        check the channel table without opening a window
+//   --trash-check <file>            move one throwaway file to the Trash, the way Delete does
+//   --backup-check <file.d75>       check the backup list, copy and import in a scratch folder
 //   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
 //   --write-test <port> --yes [--memories N | --pick 1,7]  WRITES to the radio: renames memories, then restores them
 //   --edit-check <file.d75>         check the channel writer, and save a sample edit beside the file
@@ -78,6 +80,20 @@ if let flag = arguments.firstIndex(of: "--menu-check") {
         exit(2)
     }
     exit(MainActor.assumeIsolated { Probe.menuCheck(file: arguments[flag + 1]) })
+}
+if let flag = arguments.firstIndex(of: "--backup-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --backup-check file.d75\n", stderr)
+        exit(2)
+    }
+    exit(Probe.backupCheck(file: arguments[flag + 1]))
+}
+if let flag = arguments.firstIndex(of: "--trash-check") {
+    guard flag + 1 < arguments.count else {
+        fputs("Usage: D75Access --trash-check file\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.trashCheck(path: arguments[flag + 1]) })
 }
 if let flag = arguments.firstIndex(of: "--table-check") {
     guard flag + 1 < arguments.count else {

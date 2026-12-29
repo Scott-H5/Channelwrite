@@ -51,6 +51,7 @@ Last updated: 2026-12-27
 - Open a saved file: `MCPFile.load` (in `Sources/D75Access/Image/MCPFile.swift`), used by File > Open Backup or Memory File… in `MainWindowController`
 - Channel writer (edits, analog memories only): `Sources/D75Access/Image/ChannelWriter.swift`; editor sheet: `Sources/D75Access/UI/ChannelEditor.swift`; also `ChannelWriter.swap` (moves a memory, Command-Up/Down) and `blankEdit` (new memory)
 - CSV import (CHIRP layout, analog rows; digital left out; name is the callsign, city kept as a location): `Sources/D75Access/Image/ChannelImporter.swift`; check from Terminal: `.build/debug/D75Access --import <image.d75> <channels.csv> <new.d75>`
+- Backup list, copy and import (scratch-folder check: `.build/debug/D75Access --backup-check <file.d75>`): `Sources/D75Access/Image/BackupFiles.swift`; list window: `Sources/D75Access/UI/BackupManagerSheet.swift` (File > Backup Manager…)
 - Locations (city per memory, not sent to the radio; saved as `<name>.locations.json` beside the .d75): `Sources/D75Access/Image/LocationStore.swift`
 - Edit check (writer tests, from Terminal): `.build/debug/D75Access --edit-check <file.d75>` saves a sample edit beside the file
 - Serial wrapper: `Sources/D75Access/Serial/SerialPort.swift`; ID handshake: `Sources/D75Access/Radio/RadioSession.swift`

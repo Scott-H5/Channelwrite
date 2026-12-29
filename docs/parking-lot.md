@@ -2,12 +2,13 @@
 
 Ideas that are wanted but wait until the core functions work. Each one lists why it waits.
 
-## Backup manager
+## Backup manager (list, export and import built 2026-12-28)
 
 - **Wanted:** a window or menu item to list the saved backups in `~/Documents/D75-backups/`, open one to read its channels, export a copy to another place, and import a `.d75` file from elsewhere.
 - **Why it waits:** the core is still being proven: download, read, and the table with VoiceOver. Backups are saved automatically before every download, so nothing is lost while this waits.
 - **Done so far:** File > Open Backup or Memory File… (Command-O) opens any saved .d75 in the window, with the warning for unsaved edits. The open panel starts in the backups folder.
-- **Still to do:** a list window with the backup dates, and a way to delete old backups (not planned yet).
+- **Done (built 2026-12-28, waiting for Scott's test):** File > Backup Manager… lists the backups newest first, with name, date and size. Open (or Return), Export a Copy… and Import a File… work from the list. A copy never replaces a file, and it brings the locations file along. The check from Terminal is `--backup-check`.
+- **Delete (built 2026-12-28, waiting for Scott's test):** Delete… (button, row menu, Command-Delete) moves one or more selected backups and their locations files to the Trash after one confirmation. Each file is moved on its own, and any that fail are named. Open and Export work on one backup at a time. Nothing is removed permanently by the app.
 
 ## Edit and upload channels
 

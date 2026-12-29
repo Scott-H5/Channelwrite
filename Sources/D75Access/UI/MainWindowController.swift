@@ -458,6 +458,14 @@ final class MainWindowController: NSWindowController {
         }
     }
 
+    /// Lists the saved backups, with open, export and import. Opening one asks about unsaved edits first.
+    @objc func backupsPressed() {
+        guard let window else { return }
+        BackupManagerSheet.present(on: window,
+                                   onOpen: { path in self.confirmReplacingImage { self.openImage(at: path) } },
+                                   onStatus: { self.setStatus($0) })
+    }
+
     /// Sets the usual offset for each band in the Custom region.
     @objc func customOffsetsPressed() {
         guard let window else { return }
@@ -667,7 +675,7 @@ final class MainWindowController: NSWindowController {
         }
         let ours = [#selector(downloadPressed), #selector(editPressed), #selector(saveCopyPressed),
                     #selector(addPressed), #selector(importPressed), #selector(openPressed),
-                    #selector(customOffsetsPressed), #selector(planUploadPressed)]
+                    #selector(customOffsetsPressed), #selector(planUploadPressed), #selector(backupsPressed)]
         guard let action = item.action, ours.contains(action) else { return true }
         // Save is the one command that works with the editor open; the others wait for it to close.
         if window?.attachedSheet != nil, !(action == #selector(saveCopyPressed) && openEditor != nil) {
