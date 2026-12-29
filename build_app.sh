@@ -1,23 +1,29 @@
 #!/bin/bash
-# build_app.sh builds Channelwrite as an app bundle and installs it in /Applications.
-# A bare build (.build/debug/Channelwrite) is not an app: macOS does not list it in
-# System Settings > Privacy & Security, so it cannot be given access to the backup folder
-# or the Trash. Running the bundle is the way to test the window.
+# build_app.sh builds Channelwrite as a universal app (Apple silicon and Intel), with Sparkle
+# inside it, and installs it in /Applications. It signs the app ad hoc, for this Mac only.
+# For a release, use release.sh, which signs with a Developer ID and notarizes.
+#
 # Run from anywhere: bash /Users/scott/dev/d75-access/build_app.sh
 set -euo pipefail
 
 cd "$(dirname "$0")"
-swift build -c release
-
-# Change APP_NAME here if the name changes; everything else follows from it.
 APP_NAME="Channelwrite"
+OUT=".build/out/Products/Release"
+
+# Both chips in one binary, so one download runs on either.
+swift build -c release --arch arm64 --arch x86_64
+
 APP="$APP_NAME.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-cp .build/release/Channelwrite "$APP/Contents/MacOS/Channelwrite"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
+cp "$OUT/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp Info.plist "$APP/Contents/Info.plist"
-# An ad hoc signature (-) is enough for an app used only on this Mac.
-codesign --force --sign - "$APP"
+# Sparkle lives in the app, and the program finds it there through this search path.
+ditto "$OUT/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "$APP/Contents/MacOS/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/$APP_NAME"
+fi
+bash tools/sign-app.sh "$APP" "-"
 echo "Built $(pwd)/$APP"
 
 # Install: replace the old copy in /Applications.

@@ -122,3 +122,12 @@ Choices made for the project and why. Newest first.
 - The DV code is limited to 0 to 99 here. The field is 7 bits (up to 127), and the range the radio accepts has not been confirmed. Check it before relying on codes above 99.
 - Call signs are shown and stored in capitals, so typed calls match what the radio shows.
 - A digital memory moves with its call signs. Switching a memory from digital to analog leaves its call-sign bytes in place, unseen, as the other hidden bits are kept.
+
+## Updates, universal build and release (2026-12-29)
+
+- **Sparkle 2.10.1** (MIT) is the update checker, the same version Clearcopy pins. It is the app's only outside package, added at Scott's request.
+- **One update key.** Sparkle's key tool keeps one signing key per Mac, and Clearcopy's key was already there, so Channelwrite uses it too. Sparkle recommends one key for all apps.
+- **Not sandboxed.** Channelwrite has no entitlements, so Sparkle replaces the app directly and needs no installer service.
+- **Universal build.** `swift build -c release --arch arm64 --arch x86_64` gives one binary for both chips, so one download serves both. Intel support can be dropped later by building for arm64 only.
+- **Ad hoc builds drop the hardened runtime.** Without a team ID, the hardened runtime makes macOS refuse Sparkle's framework. Release builds keep it, signed with the Developer ID, so every part has the same team.
+- **The signing name** shows as "William Howell (D58YTXP5JN)", the legal name on the Apple developer account. The app's public name is Channelwrite.

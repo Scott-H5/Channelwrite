@@ -34,7 +34,7 @@ Last updated: 2026-12-27
 ## Constraints
 
 - Platform: macOS, native AppKit (chosen over SwiftUI for VoiceOver table behavior). Swift 6 toolchain.
-- Dependencies: Apple frameworks only. Ask before adding any package.
+- Dependencies: Apple frameworks, plus Sparkle 2.10.1 for updates (added 2026-12-29 at Scott's request, the same version Clearcopy uses). Ask before adding any other package.
 - License: GPL-3, matching CHIRP. Credit CHIRP in the README and About box.
 - Accessibility: VoiceOver-first. Every control has a label, everything works from the keyboard, no drag-only interactions. Also readable at large text sizes and small windows.
 - Code style: lean and hardened. Few resources, tight clear code, handle every error path. Split files by area, not by size alone.

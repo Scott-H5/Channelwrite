@@ -27,16 +27,22 @@ Tested on one TH-D75, with a backup taken before every radio write and restored 
 
 Reading the radio is safe. Writing overwrites the radio's memories. The app always saves a backup first, plans the write before it sends anything, and checks the result by reading the radio back. Keep a copy of any backup you care about, and read the plan before you press Write to Radio.
 
+## Updates
+
+Channelwrite checks for new versions with [Sparkle](https://sparkle-project.org), like Clearcopy does. Use Channelwrite > Check for Updates…, or choose how often it checks under Channelwrite > Automatic Updates. An update is installed only after its signature is checked against the author's key.
+
 ## Build
 
-You need macOS 14 or later and the Swift 6 toolchain (Xcode or the Command Line Tools).
+You need macOS 14 or later and the Swift 6 toolchain (Xcode or the Command Line Tools). The app is built for both Apple silicon and Intel Macs, in one file.
 
 ```bash
-swift build                     # debug build: .build/debug/Channelwrite
+swift build                     # debug build (the bare program cannot find Sparkle; use the app below)
 bash build_app.sh               # builds Channelwrite.app and copies it to /Applications
 ```
 
 `build_app.sh` makes an app bundle, so macOS can list it under Privacy & Security. Give the app access to Documents and the Trash when macOS asks.
+
+To make a release for download, `release.sh` signs the app with a Developer ID, sends it to Apple to be notarized, and makes the download and the update zips. Then `tools/make-appcast.sh` writes the update feed. Publish the zips and `appcast.xml` on a GitHub release.
 
 Command-line checks, from Terminal, are listed in `CLAUDE.md`. The ones that write to the radio need `--yes`.
 

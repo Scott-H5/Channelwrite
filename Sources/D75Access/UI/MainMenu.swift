@@ -15,7 +15,8 @@ enum MainMenu {
     /// The menu bar, as a menu. Separate from install, so the menu check can read it.
     static func build(for controller: MainWindowController) -> NSMenu {
         let mainMenu = NSMenu()
-        addMenu("Channelwrite", to: mainMenu, [
+        addMenu("Channelwrite", to: mainMenu, updateMenuItems() + [
+            .separator(),
             item("Quit Channelwrite", #selector(NSApplication.terminate(_:)), "q"),
         ])
         addMenu("File", to: mainMenu, [
@@ -42,6 +43,23 @@ enum MainMenu {
             item("Custom Offsets…", #selector(MainWindowController.customOffsetsPressed), target: controller),
         ])
         return mainMenu
+    }
+
+    /// "Check for Updates…" and the "Automatic Updates" submenu, in the app menu as in Clearcopy.
+    /// The update controller handles both (see Updates.swift).
+    private static func updateMenuItems() -> [NSMenuItem] {
+        let updates = Updates.shared
+        let checkItem = item("Check for Updates…", #selector(Updates.checkForUpdates(_:)), target: updates)
+        let modeMenu = NSMenu(title: "Automatic Updates")
+        for mode in Updates.Mode.allCases {
+            let modeItem = NSMenuItem(title: mode.title, action: #selector(Updates.setUpdateMode(_:)), keyEquivalent: "")
+            modeItem.tag = mode.rawValue
+            modeItem.target = updates
+            modeMenu.addItem(modeItem)
+        }
+        let modeTop = NSMenuItem(title: "Automatic Updates", action: nil, keyEquivalent: "")
+        modeTop.submenu = modeMenu
+        return [checkItem, modeTop, .separator()]
     }
 
     /// "Region for Offsets" submenu: one item per region, with a check mark on the chosen one.

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = MainWindowController()
         windowController = controller
         MainMenu.install(for: controller)
+        Updates.shared.start()
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
