@@ -140,7 +140,7 @@ enum UploadPlan {
                 bytes.formUnion((record + 15)..<(record + ChannelParser.memorySize))
             }
             // A scan edge that starts empty gets a whole new record and flags (see setScanEdge).
-            if ChannelWriter.isScanEdge(index) {
+            if ChannelWriter.isStartable(index) {
                 bytes.formUnion(record..<(record + ChannelParser.memorySize))
                 bytes.formUnion(flags..<(flags + 4))
             }

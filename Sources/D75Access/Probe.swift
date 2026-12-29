@@ -304,3 +304,11 @@ extension Probe {
         WriteTest.runScanEdges(path: path, lowerHz: lowerHz, upperHz: upperHz)
     }
 }
+
+extension Probe {
+    /// Sets the priority channel on the radio (see WriteTest.runPriority). Writes to the radio.
+    @MainActor
+    static func priorityWrite(path: String, hz: UInt32) -> Int32 {
+        WriteTest.runPriority(path: path, hz: hz)
+    }
+}

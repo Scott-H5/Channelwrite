@@ -241,6 +241,21 @@ extension Probe {
             failures += 1
         }
 
+        // Priority: empty on this radio. Setting it to 146.520 MHz must plan as one writable special.
+        var priority = original
+        do {
+            try ChannelWriter.setScanEdge(frequencyHz: 146_520_000, to: 1100, in: &priority)
+            let plan = UploadPlan.make(radio: original, working: priority, base: original)
+            let read = ChannelParser.channels(from: priority).first { $0.index == 1100 }
+            let ok = read?.label == "Priority" && read?.frequencyHz == 146_520_000 && plan.specialChanged == [1100]
+                && plan.memories.isEmpty && plan.refusedBlocks.isEmpty && plan.unexpectedBytes.isEmpty && !plan.blocks.isEmpty
+            print(ok ? "PASS priority channel can be set and plans as writable in blocks \(plan.blocks)" : "FAIL priority: read \(String(describing: read?.frequencyHz)), special \(plan.specialChanged), refused \(plan.refusedBlocks)")
+            if !ok { failures += 1 }
+        } catch {
+            print("FAIL priority refused: \(error)")
+            failures += 1
+        }
+
         // DV call channels: VHF Call (D) takes new call signs and a DV code, and reads them back.
         // Refused: a DV code of 100, and call signs on a weather channel.
         var dvCall = original

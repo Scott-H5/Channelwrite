@@ -6,6 +6,7 @@
 //   --trash-check <file>            move one throwaway file to the Trash, the way Delete does
 //   --backup-check <file.d75>       check the backup list, copy and import in a scratch folder
 //   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
+//   --priority <port> <MHz> --yes  WRITES to the radio: sets the priority channel and leaves it set
 //   --scan-edges <port> <lower MHz> <upper MHz> --yes  WRITES to the radio: sets Lower00 and Upper00, leaves them set
 //   --special-test <port> --yes  WRITES to the radio: changes WX1 and VHF Call (A), reads back, restores
 //   --digital-test <port> --memory N --yes  WRITES to the radio: makes one analog memory DV, reads back, restores it
@@ -72,6 +73,14 @@ if let flag = arguments.firstIndex(of: "--scan-edges") {
         Probe.scanEdgesWrite(path: arguments[flag + 1], lowerHz: UInt32((lower * 1_000_000).rounded()),
                              upperHz: UInt32((upper * 1_000_000).rounded()))
     })
+}
+if let flag = arguments.firstIndex(of: "--priority") {
+    // Usage: --priority <port> <MHz> --yes. Sets the priority channel and leaves it set.
+    guard flag + 2 < arguments.count, arguments.contains("--yes"), let mhz = Double(arguments[flag + 2]) else {
+        fputs("Usage: D75Access --priority /dev/cu.usbmodemXXXX <MHz> --yes\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated { Probe.priorityWrite(path: arguments[flag + 1], hz: UInt32((mhz * 1_000_000).rounded())) })
 }
 if let flag = arguments.firstIndex(of: "--special-test") {
     // Changes WX1's name and VHF Call (A)'s name and frequency, writes, reads back, and restores them.

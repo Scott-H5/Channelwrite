@@ -3,8 +3,9 @@
 // that layout.
 //
 // Every row goes through the same checks as the editor, through ChannelWriter.store.
-// A row the radio cannot store is left out, and the report says why. Digital (DV, DIG
-// and DR) rows are left out for now, because their call-sign fields are not handled yet.
+// A row the radio cannot store is left out, and the report says why. DV and DR rows are
+// stored with their call signs and DV code. DIG rows are left out, because the radio's DIG
+// mode is not mapped.
 // Nothing here writes to the radio.
 
 import Foundation
@@ -52,7 +53,6 @@ enum ChannelImporter {
     /// The columns the importer needs. Name and Comment are optional.
     private static let requiredColumns = ["Location", "Frequency", "Duplex", "Offset", "Tone",
                                           "rToneFreq", "cToneFreq", "DtcsCode", "Mode", "CrossMode"]
-    private static let digitalModes = ["DV", "DIG", "DR"]
 
     /// Stores every analog row of `csv` into `image`. The image is changed only if the file
     /// has the right columns, so a bad file changes nothing.
@@ -103,11 +103,26 @@ enum ChannelImporter {
             throw RowProblem(reason: "Location \"\(value("Location"))\" is not a memory number.")
         }
 
-        let mode = value("Mode")
-        if digitalModes.contains(mode) {
-            throw RowProblem(reason: "digital (\(mode)) memories are not imported yet.")
+        // DV and DR rows carry call signs. CHIRP writes a DR memory as "DV" with a module letter
+        // in the RPT1 call, so a DV row with an 8-character RPT1 call is a repeater (DR) row.
+        let csvMode = value("Mode")
+        guard csvMode != "DIG" else {
+            throw RowProblem(reason: "digital (DIG) memories are not supported.")
         }
-        guard ChannelWriter.editableModes.contains(mode) else {
+        let digital: DigitalFields?
+        let mode: String
+        if csvMode == "DV" || csvMode == "DR" {
+            let rpt1 = value("RPT1CALL")
+            mode = csvMode == "DR" || rpt1.count == 8 ? "DR" : "DV"
+            guard let dvCode = Int(value("DVCODE").isEmpty ? "0" : value("DVCODE")) else {
+                throw RowProblem(reason: "DV code \"\(value("DVCODE"))\" is not a number.")
+            }
+            digital = DigitalFields(urCall: value("URCALL"), rpt1Call: rpt1, rpt2Call: value("RPT2CALL"), dvCode: dvCode)
+        } else {
+            mode = csvMode
+            digital = nil
+        }
+        guard digital != nil || ChannelWriter.editableModes.contains(mode) else {
             throw RowProblem(reason: "mode \"\(mode)\" is not supported.")
         }
 
@@ -121,27 +136,29 @@ enum ChannelImporter {
         let offsetHz = duplex.isEmpty ? UInt32(0) : try hertz(value("Offset"), what: "Offset")
 
         // Tones: the file's tone mode must be one the editor has. TSQL keeps its tone in
-        // the squelch column; Tone and Cross use the repeater tone.
-        let toneMode = value("Tone")
-        guard ChannelWriter.toneModes.contains(toneMode) else {
-            throw RowProblem(reason: "tone mode \"\(toneMode)\" is not supported.")
-        }
-        let toneHz: Double
-        switch toneMode {
-        case "TSQL": toneHz = try radioTone(value("cToneFreq"))
-        case "Tone", "Cross": toneHz = try radioTone(value("rToneFreq"))
-        default: toneHz = 88.5  // not used for this mode; any tone in the list will do
-        }
-
+        // the squelch column; Tone and Cross use the repeater tone. A digital row has no tone.
+        var toneMode = ""
+        var toneHz = 88.5  // not used unless a tone mode is set; any tone in the list will do
         var dtcsCode = 23
         var crossMode = ""
-        if toneMode == "DTCS" || toneMode == "Cross" {
-            dtcsCode = try dtcs(value("DtcsCode"))
-        }
-        if toneMode == "Cross" {
-            crossMode = value("CrossMode")
-            guard ChannelParser.crossModes.contains(crossMode) else {
-                throw RowProblem(reason: "cross mode \"\(crossMode)\" is not supported.")
+        if digital == nil {
+            toneMode = value("Tone")
+            guard ChannelWriter.toneModes.contains(toneMode) else {
+                throw RowProblem(reason: "tone mode \"\(toneMode)\" is not supported.")
+            }
+            switch toneMode {
+            case "TSQL": toneHz = try radioTone(value("cToneFreq"))
+            case "Tone", "Cross": toneHz = try radioTone(value("rToneFreq"))
+            default: break
+            }
+            if toneMode == "DTCS" || toneMode == "Cross" {
+                dtcsCode = try dtcs(value("DtcsCode"))
+            }
+            if toneMode == "Cross" {
+                crossMode = value("CrossMode")
+                guard ChannelParser.crossModes.contains(crossMode) else {
+                    throw RowProblem(reason: "cross mode \"\(crossMode)\" is not supported.")
+                }
             }
         }
 
@@ -149,7 +166,7 @@ enum ChannelImporter {
         let edit = ChannelWriter.Edit(name: radioName(callsign(value("Name"))), frequencyHz: frequencyHz,
                                       mode: mode, duplex: duplex, offsetHz: offsetHz, skip: false,
                                       toneMode: toneMode, toneHz: toneHz, dtcsCode: dtcsCode,
-                                      crossMode: crossMode)
+                                      crossMode: crossMode, digital: digital)
         let place = value("Comment")
         return (index, edit, place.isEmpty ? nil : place)
     }

@@ -187,7 +187,18 @@ enum ChannelWriter {
     /// signs and DV code. The scan edges and priority are read only.
     static func isSpecialEditable(_ index: Int) -> Bool {
         guard let label = specialLabel(index) else { return false }
-        return label.hasPrefix("WX") || label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)") || isScanEdge(index)
+        return label.hasPrefix("WX") || label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)")
+            || isScanEdge(index) || isPriority(index)
+    }
+
+    /// True for the priority channel, which has one frequency, like a scan edge.
+    static func isPriority(_ index: Int) -> Bool {
+        specialLabel(index) == "Priority"
+    }
+
+    /// The special channels that can be set from an empty memory: the scan edges and the priority channel.
+    static func isStartable(_ index: Int) -> Bool {
+        isScanEdge(index) || isPriority(index)
     }
 
     /// True for the scan edges, Lower00 to Lower49 and Upper00 to Upper49: the two ends of a band-scan range.
@@ -197,12 +208,13 @@ enum ChannelWriter {
         return label.hasPrefix("Lower") || label.hasPrefix("Upper")
     }
 
-    /// Sets a scan edge to a frequency. An empty edge is started as `store` starts a new memory: its
-    /// record is cleared and its name is blank, and its band flag is set from the frequency. A used
-    /// edge keeps the rest of its record. Throws, and changes nothing, if a value is refused.
+    /// Sets a scan edge or the priority channel to a frequency. An empty one is started as `store`
+    /// starts a new memory: its record is cleared and its name is blank, and its band flag is set
+    /// from the frequency. A used one keeps the rest of its record. Throws, and changes nothing,
+    /// if a value is refused.
     static func setScanEdge(frequencyHz: UInt32, to index: Int, in image: inout [UInt8]) throws {
-        guard isScanEdge(index) else {
-            throw Failure.notEditable("Only the scan edges can be set this way.")
+        guard isStartable(index) else {
+            throw Failure.notEditable("Only the scan edges and the priority channel can be set this way.")
         }
         let flags = ChannelParser.flagsOffset(index)
         let base = ChannelParser.memoryOffset(index)
