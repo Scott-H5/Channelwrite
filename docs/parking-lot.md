@@ -54,7 +54,7 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Wanted:** write radio settings (the menus) from the app, with the same plan, backup, read-back and restore steps as channels.
 - **Why it waits:** settings are not mapped. The plan treats their blocks as radio-only, and the radio changes some of that data itself between reads (blocks 1236, 1237, 1238, 1242). Each setting needs its byte mapped and tested on the radio, one at a time.
 
-## Upload: digital memories (built 2026-12-28, radio test not yet run)
+## Upload: digital memories (built and radio-tested 2026-12-28/29)
 
 - **Done:** DV and DR memories are read with their call signs (UR, RPT1, RPT2) and DV code. The editor edits them: mode DV or DR, the call signs and the DV code (0 to 99). Their tone controls are turned off. Moves carry the call signs with the memory. The plan and the write treat the record like any other memory.
 - **Checked:** the edit checks pass, and CHIRP reads back the same call signs and codes that the app reads from a CHIRP-written file. The byte offsets were confirmed against CHIRP's own record.
@@ -63,10 +63,10 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 ## Upload: special channels (writing built 2026-12-29; radio tests passed)
 
 - **Done and tested on the radio:** the weather channels, the analog and DV call channels (VHF, 220M, UHF). Name and frequency change; a DV call channel also takes its call signs and DV code. A plan lists them and writes only their blocks.
-- **Scan edges (built 2026-12-29, radio write not yet run):** Lower00 and Upper00 can be set to a frequency. An empty edge is started as a new memory is. The edges can be set from the command line with `--scan-edges <port> <lower MHz> <upper MHz> --yes`, which leaves them set. The window can change an edge that is already set, but it cannot start an empty one.
+- **Scan edges (built and radio-written 2026-12-29):** Lower00 and Upper00 can be set to a frequency. An empty edge is started as a new memory is. The edges can be set from the command line with `--scan-edges <port> <lower MHz> <upper MHz> --yes`, which leaves them set. The window can change an edge that is already set, but it cannot start an empty one.
 - **Radio write (2026-12-29, done):** Lower00 is set to 146.225 MHz and Upper00 to 147.210 MHz, in blocks 47 and 230. Read back matched. The backup before the write is `d75-2026-12-29T00-58-12Z.d75`. The edges were left set on purpose.
-- **Window (built 2026-12-29, not yet tested):** Edit Channel… on Lower00 or Upper00 changes frequency and name. Mode, tone and the other fields stay off, as for the other special channels.
-- **Still to do:** test the window on the scan edges, and priority when it is in use.
+- **Window (built 2026-12-29; Scott tested editing):** Edit Channel… on Lower00 or Upper00 changes frequency and name. Mode, tone and the other fields stay off, as for the other special channels.
+- **Still to do:** priority, when it is in use. CSV import still skips digital rows.
 
 ### Original notes
 
