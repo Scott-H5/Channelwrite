@@ -258,4 +258,41 @@ enum WriteTest {
             return 1
         }
     }
+
+    /// Sets the scan edges Lower00 and Upper00 (the ends of one band-scan range). Unlike the other tests
+    /// this one does not restore: it is meant to leave the edges set. It still plans first, and
+    /// refuses unless the plan is exactly those two edges. Run only with --scan-edges --yes.
+    static func runScanEdges(path: String, lowerHz: UInt32, upperHz: UInt32) -> Int32 {
+        do {
+            let read = try RadioDownloader.download(path: path) { _, _ in }
+            let before = read.image
+            print("Read \(read.identity.model). Backup: \(read.backupPath ?? "none")")
+
+            var working = before
+            try ChannelWriter.setScanEdge(frequencyHz: lowerHz, to: 1000, in: &working)
+            try ChannelWriter.setScanEdge(frequencyHz: upperHz, to: 1001, in: &working)
+
+            let plan = UploadPlan.make(radio: before, working: working, base: before)
+            print(UploadPlan.text(plan))
+            guard plan.memories.isEmpty, plan.specialChanged == [1000, 1001],
+                  plan.refusedBlocks.isEmpty, plan.changedSinceRead.isEmpty, !plan.blocks.isEmpty else {
+                print("Stopped: the plan is not exactly the two scan edges. Nothing was written.")
+                return 1
+            }
+            print("Setting Lower00 and Upper00. Writing blocks \(plan.blocks).")
+            try write(path: path, image: working, blocks: plan.blocks)
+            let afterWrite = try RadioDownloader.download(path: path) { _, _ in }.image
+            let bad = MemoryUpload.mismatches(readBack: afterWrite, written: working, blocks: plan.blocks)
+            let channels = ChannelParser.channels(from: afterWrite)
+            let lower = channels.first { $0.index == 1000 }
+            let upper = channels.first { $0.index == 1001 }
+            let ok = bad.isEmpty && lower?.frequencyHz == lowerHz && upper?.frequencyHz == upperHz
+            print(ok ? "Read back: Lower00 is \(Double(lowerHz) / 1e6) MHz and Upper00 is \(Double(upperHz) / 1e6) MHz. Not restored: the edges stay set."
+                     : "Read back did not match (blocks \(bad)); Lower00 \(lower?.frequencyHz ?? 0) Hz, Upper00 \(upper?.frequencyHz ?? 0) Hz. Use the backup printed above to restore.")
+            return ok ? 0 : 1
+        } catch {
+            print("Scan edge write failed: \(error). Use the backup printed above to restore.")
+            return 1
+        }
+    }
 }

@@ -187,7 +187,54 @@ enum ChannelWriter {
     /// signs and DV code. The scan edges and priority are read only.
     static func isSpecialEditable(_ index: Int) -> Bool {
         guard let label = specialLabel(index) else { return false }
-        return label.hasPrefix("WX") || label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)")
+        return label.hasPrefix("WX") || label.hasSuffix("Call (A)") || label.hasSuffix("Call (D)") || isScanEdge(index)
+    }
+
+    /// True for the scan edges, Lower00 to Lower49 and Upper00 to Upper49: the two ends of a band-scan range.
+    /// Lower and Upper with the same number make one range.
+    static func isScanEdge(_ index: Int) -> Bool {
+        guard let label = specialLabel(index) else { return false }
+        return label.hasPrefix("Lower") || label.hasPrefix("Upper")
+    }
+
+    /// Sets a scan edge to a frequency. An empty edge is started as `store` starts a new memory: its
+    /// record is cleared and its name is blank, and its band flag is set from the frequency. A used
+    /// edge keeps the rest of its record. Throws, and changes nothing, if a value is refused.
+    static func setScanEdge(frequencyHz: UInt32, to index: Int, in image: inout [UInt8]) throws {
+        guard isScanEdge(index) else {
+            throw Failure.notEditable("Only the scan edges can be set this way.")
+        }
+        let flags = ChannelParser.flagsOffset(index)
+        let base = ChannelParser.memoryOffset(index)
+        let nameAt = ChannelParser.nameOffset(index)
+        guard nameAt + ChannelParser.nameSize <= image.count, base + ChannelParser.memorySize <= image.count else {
+            throw Failure.invalid("The memory image is too short.")
+        }
+        guard (100_000...470_000_000).contains(frequencyHz) else {
+            throw Failure.invalid("Frequency must be between 0.1 and 470 MHz.")
+        }
+        var out = image
+        if image[flags] == 0xFF {
+            for i in 0..<ChannelParser.memorySize { out[base + i] = 0 }
+            out[base + 14] = 0x0C                       // unknown bits 3-2 set to 3, as CHIRP does
+            out.replaceSubrange(nameAt..<(nameAt + ChannelParser.nameSize),
+                                with: [UInt8](repeating: 0, count: ChannelParser.nameSize))
+            out[flags + 1] = 0x00                       // not skipped, group 0
+            out[flags + 2] = 0x00
+        }
+        let storedStep = Int(out[base + 8] & 0x0F)
+        let stepIndex: Int
+        if storedStep < tuningStepsKHz.count, stepReaches(frequencyHz, tuningStepsKHz[storedStep]) {
+            stepIndex = storedStep
+        } else if let found = tuningStepIndex(for: frequencyHz) {
+            stepIndex = found
+        } else {
+            throw Failure.invalid("Frequency is not on a tuning step the radio supports, such as 5 kHz or 6.25 kHz.")
+        }
+        writeLittleEndian32(&out, base, frequencyHz)
+        out[flags] = usedFlag(frequencyHz)
+        out[base + 8] = (out[base + 8] & 0xF0) | UInt8(stepIndex)
+        image = out
     }
 
     /// True for the DV call channels, whose call signs and DV code the app can change.

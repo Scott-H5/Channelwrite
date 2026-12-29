@@ -286,7 +286,7 @@ extension Probe {
         }
         let image = [UInt8](data.dropFirst(MCPFile.header.count))
         let channels = ChannelParser.channels(from: image)
-        for index in [1132, 1133, 1134, 1135, 1136] {
+        for index in [1000, 1001, 1132, 1133, 1134, 1135, 1136] {
             guard let record = channels.first(where: { $0.index == index }) else { continue }
             let editor = ChannelEditor(record: record, location: "")
             let states = editor.callFieldsEnabled
@@ -294,5 +294,13 @@ extension Probe {
             print("  call-sign rows shown: \(editor.callRowsShown)")
         }
         return 0
+    }
+}
+
+extension Probe {
+    /// Sets Lower00 and Upper00 on the radio (see WriteTest.runScanEdges). Writes to the radio.
+    @MainActor
+    static func scanEdgesWrite(path: String, lowerHz: UInt32, upperHz: UInt32) -> Int32 {
+        WriteTest.runScanEdges(path: path, lowerHz: lowerHz, upperHz: upperHz)
     }
 }

@@ -129,7 +129,8 @@ enum UploadPlan {
         var bytes = Set<Int>()
         for index in ChannelParser.regularCount..<(ChannelParser.regularCount + ChannelParser.specialLabels.count)
         where ChannelWriter.isSpecialEditable(index) {
-            bytes.insert(ChannelParser.flagsOffset(index))
+            let flags = ChannelParser.flagsOffset(index)
+            bytes.insert(flags)
             let record = ChannelParser.memoryOffset(index)
             bytes.formUnion([record, record + 1, record + 2, record + 3, record + 8])
             let name = ChannelParser.nameOffset(ChannelWriter.nameSlot(index))
@@ -137,6 +138,11 @@ enum UploadPlan {
             // A DV call channel's call signs and DV code (bytes 15-39 of its record).
             if ChannelWriter.isDigitalCall(index) {
                 bytes.formUnion((record + 15)..<(record + ChannelParser.memorySize))
+            }
+            // A scan edge that starts empty gets a whole new record and flags (see setScanEdge).
+            if ChannelWriter.isScanEdge(index) {
+                bytes.formUnion(record..<(record + ChannelParser.memorySize))
+                bytes.formUnion(flags..<(flags + 4))
             }
         }
         return bytes

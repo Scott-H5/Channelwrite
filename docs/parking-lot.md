@@ -60,13 +60,13 @@ Ideas that are wanted but wait until the core functions work. Each one lists why
 - **Checked:** the edit checks pass, and CHIRP reads back the same call signs and codes that the app reads from a CHIRP-written file. The byte offsets were confirmed against CHIRP's own record.
 - **Radio test (2026-12-29, passed):** `--digital-test <port> --memory 1 --yes` wrote memory 1 as DV (blocks 64 and 256), read it back (UR CQCQCQ, DV code 1), and restored it from the backup, which matched. The first try stopped at block 64 because the radio confirmed late, so writes now wait 1 s for each confirmation (reads still wait 0.25 s). The DV code range 0 to 99 is still unconfirmed.
 
-## Upload: special channels (writing built 2026-12-29, radio test passed for WX and FM call channels)
+## Upload: special channels (writing built 2026-12-29; radio tests passed)
 
-- **Done:** the weather channels (WX1 to WX10), the analog call channels (VHF, 220M, UHF Call (A)) and the DV call channels (VHF, 220M, UHF Call (D)) can be edited in the window. Name and frequency change for all of them; a DV call channel also takes its UR, RPT1 and RPT2 call signs and its DV code (0 to 99, as CHIRP validates). A plan lists them and writes only their blocks. Scan edges and priority are still read only.
-- **Radio test:** passed for WX1, VHF Call (A) and VHF Call (D) (2026-12-29, `--special-test`). VHF Call (D) was written as DVCALL with UR CQCQCQ and DV code 5, read back, and restored from the backup, which matched. The success line of the test names only WX1 and Call (A), but its check covered Call (D) too.
-- **Radio test, 220M (2026-12-29, passed):** the same test also wrote 220M Call (A) (220TEST at 223.510 MHz) and 220M Call (D) (220DV at 223.010 MHz, DV code 5) in blocks 49, 252, 253, 324 and 327. Both read back and were restored from the backup, which matched.
-- **Radio test, UHF (2026-12-29, passed):** the same test also wrote UHF Call (A) (UHFTEST at 448.580 MHz) and UHF Call (D) (UHFDV at 440.010 MHz, DV code 5). Both read back and were restored from the backup, which matched. All seven call channels and WX1 are now covered.
-- **Still to do:** the window test of the DV call channel editing. Then the scan edges and priority once they are in use.
+- **Done and tested on the radio:** the weather channels, the analog and DV call channels (VHF, 220M, UHF). Name and frequency change; a DV call channel also takes its call signs and DV code. A plan lists them and writes only their blocks.
+- **Scan edges (built 2026-12-29, radio write not yet run):** Lower00 and Upper00 can be set to a frequency. An empty edge is started as a new memory is. The edges can be set from the command line with `--scan-edges <port> <lower MHz> <upper MHz> --yes`, which leaves them set. The window can change an edge that is already set, but it cannot start an empty one.
+- **Radio write (2026-12-29, done):** Lower00 is set to 146.225 MHz and Upper00 to 147.210 MHz, in blocks 47 and 230. Read back matched. The backup before the write is `d75-2026-12-29T00-58-12Z.d75`. The edges were left set on purpose.
+- **Window (built 2026-12-29, not yet tested):** Edit Channel… on Lower00 or Upper00 changes frequency and name. Mode, tone and the other fields stay off, as for the other special channels.
+- **Still to do:** test the window on the scan edges, and priority when it is in use.
 
 ### Original notes
 

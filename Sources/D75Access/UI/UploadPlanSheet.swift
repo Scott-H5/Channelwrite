@@ -36,7 +36,9 @@ final class UploadPlanSheet: NSObject {
         scroll.borderType = .bezelBorder
 
         let close = NSButton(title: "Close", target: self, action: #selector(closePressed))
-        close.keyEquivalent = "\r"
+        // Escape closes the plan, as on every Mac sheet. Return on Close only when there is no
+        // Write button, so Return can never write.
+        close.keyEquivalent = "\u{1b}"
         close.setAccessibilityHelp("Closes the plan. Nothing is written to the radio.")
         var buttons: [NSView] = [close]
         if onWrite != nil {
@@ -70,6 +72,9 @@ final class UploadPlanSheet: NSObject {
         sheet.contentView = content
         sheet.setContentSize(stack.fittingSize)
         sheet.initialFirstResponder = textView
+        if onWrite == nil {
+            sheet.defaultButtonCell = close.cell as? NSButtonCell
+        }
     }
 
     /// Shows the plan on `window`.

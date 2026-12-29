@@ -6,6 +6,7 @@
 //   --trash-check <file>            move one throwaway file to the Trash, the way Delete does
 //   --backup-check <file.d75>       check the backup list, copy and import in a scratch folder
 //   --menu-check <file.d75>         list the menu's shortcuts and whether each one is enabled
+//   --scan-edges <port> <lower MHz> <upper MHz> --yes  WRITES to the radio: sets Lower00 and Upper00, leaves them set
 //   --special-test <port> --yes  WRITES to the radio: changes WX1 and VHF Call (A), reads back, restores
 //   --digital-test <port> --memory N --yes  WRITES to the radio: makes one analog memory DV, reads back, restores it
 //   --write-test <port> --yes [--memories N | --pick 1,7]  WRITES to the radio: renames memories, then restores them
@@ -59,6 +60,18 @@ if let flag = arguments.firstIndex(of: "--editor-check") {
         exit(2)
     }
     exit(MainActor.assumeIsolated { Probe.editorFieldCheck(file: arguments[flag + 1]) })
+}
+if let flag = arguments.firstIndex(of: "--scan-edges") {
+    // Usage: --scan-edges <port> <lower MHz> <upper MHz> --yes. Sets Lower00 and Upper00 and leaves them set.
+    guard flag + 2 < arguments.count, arguments.contains("--yes"),
+          let lower = Double(arguments[flag + 2]), let upper = Double(arguments[flag + 3]) else {
+        fputs("Usage: D75Access --scan-edges /dev/cu.usbmodemXXXX <lower MHz> <upper MHz> --yes\n", stderr)
+        exit(2)
+    }
+    exit(MainActor.assumeIsolated {
+        Probe.scanEdgesWrite(path: arguments[flag + 1], lowerHz: UInt32((lower * 1_000_000).rounded()),
+                             upperHz: UInt32((upper * 1_000_000).rounded()))
+    })
 }
 if let flag = arguments.firstIndex(of: "--special-test") {
     // Changes WX1's name and VHF Call (A)'s name and frequency, writes, reads back, and restores them.

@@ -157,6 +157,29 @@ final class MainWindowController: NSWindowController {
         tableView.reloadData()
     }
 
+    /// Refreshes the table after an edit to memory `index`. Only the edited row, and any row whose
+    /// memory changed, is redrawn, not the whole table. A full redraw moves VoiceOver to the top of
+    /// the table, so the edited row stays put and the focus goes back to the table after the sheet closes.
+    private func refreshTable(after index: Int) {
+        guard let image else { return }
+        let old = channels
+        let new = ChannelParser.channels(from: image)
+        if old.map(\.index) == new.map(\.index) {
+            channels = new
+            let rows = IndexSet(new.indices.filter { row in new[row] != old[row] || new[row].index == index })
+            tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
+            updateButtons()
+        } else {
+            // The list of channels changed, so the rows no longer line up. Redraw all of them.
+            showImage()
+        }
+        // The editor's sheet is still closing, so the table takes focus on the next turn of the run loop.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, window.attachedSheet == nil else { return }
+            window.makeFirstResponder(self.tableView)
+        }
+    }
+
     /// Shows the working image in the table, and updates the buttons.
     @objc private func tableResized() {
         fitColumnsToTable()
@@ -355,7 +378,7 @@ final class MainWindowController: NSWindowController {
         }
         let record = channels[row]
         guard record.index < ChannelParser.regularCount || ChannelWriter.isSpecialEditable(record.index) else {
-            setStatus("\(record.label) can only be read for now. Weather, FM call and DV call channels can be edited.")
+            setStatus("\(record.label) can only be read for now. Weather, call and scan edge channels can be edited.")
             return
         }
         guard let window else { return }
@@ -374,7 +397,7 @@ final class MainWindowController: NSWindowController {
             self.image = working
             self.unsavedChanges = true
             self.locations[record.index] = place.isEmpty ? nil : place
-            self.showImage()
+            self.refreshTable(after: record.index)
             self.setStatus("Memory \(record.index) changed in this window. The radio is unchanged. Save a copy to keep the edits.")
         }
         editor.present(on: window)

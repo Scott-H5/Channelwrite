@@ -220,6 +220,27 @@ extension Probe {
             failures += 1
         }
 
+        // Scan edges: Lower00 and Upper00 start empty in this radio. Setting them to 146.225 and 147.210 MHz
+        // must read back, plan as writable in their own blocks, and change no regular memory.
+        var edges = original
+        do {
+            try ChannelWriter.setScanEdge(frequencyHz: 146_225_000, to: 1000, in: &edges)
+            try ChannelWriter.setScanEdge(frequencyHz: 147_210_000, to: 1001, in: &edges)
+            let channels = ChannelParser.channels(from: edges)
+            let lower = channels.first { $0.index == 1000 }
+            let upper = channels.first { $0.index == 1001 }
+            let plan = UploadPlan.make(radio: original, working: edges, base: original)
+            let ok = lower?.label == "Lower00" && lower?.frequencyHz == 146_225_000 && lower?.mode == "FM"
+                && upper?.label == "Upper00" && upper?.frequencyHz == 147_210_000
+                && plan.specialChanged == [1000, 1001] && plan.memories.isEmpty && plan.refusedBlocks.isEmpty
+                && plan.unexpectedBytes.isEmpty && !plan.blocks.isEmpty
+            print(ok ? "PASS scan edges set to 146.225 and 147.210 MHz, plan writable in blocks \(plan.blocks)" : "FAIL scan edges: lower \(String(describing: lower?.frequencyHz)), upper \(String(describing: upper?.frequencyHz)), plan special \(plan.specialChanged), refused \(plan.refusedBlocks), unexpected \(plan.unexpectedBytes.count)")
+            if !ok { failures += 1 }
+        } catch {
+            print("FAIL scan edge refused: \(error)")
+            failures += 1
+        }
+
         // DV call channels: VHF Call (D) takes new call signs and a DV code, and reads them back.
         // Refused: a DV code of 100, and call signs on a weather channel.
         var dvCall = original
